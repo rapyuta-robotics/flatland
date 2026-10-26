@@ -17,5 +17,6 @@ plugins:
     twist_sub: cmd_in
     odom_pub: odom_out
     ground_truth_pub: gt_out
-    enable_twist_pub: false
+    enable_twist_pub: true
+    twist_pub: twist_out
     enable_tf_pub: false

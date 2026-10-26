@@ -3,6 +3,8 @@
 //
 //  - the odometry twist is the true body velocity divided by s (linear), the angular rate and the orientation are not scaled;
 //  - the odometry position is the first position plus the true displacement divided by s;
+//  - the TwistStamped topic carries the same divided linear velocity and the unscaled angular rate;
+//  - the published yaw (odometry and ground truth) is the yaw integrated from the model's unscaled yaw rate;
 //  - the ground truth is the true motion, unscaled, and equals what the model (an independent Shaper) gives: the other
 //    terms of the file act once and odometry_scale does not leak into the motion;
 //  - a restart of simulated time resets the model and the odometry origin.
@@ -11,6 +13,7 @@
 #include <flatland_server/timekeeper.h>
 #include <flatland_server/world.h>
 #include <geometry_msgs/Twist.h>
+#include <geometry_msgs/TwistStamped.h>
 #include <gtest/gtest.h>
 #include <nav_msgs/Odometry.h>
 #include <ros/ros.h>
@@ -34,7 +37,9 @@ constexpr double kDt = 0.02;
 
 struct Sample {
   nav_msgs::Odometry odom, truth;
+  geometry_msgs::TwistStamped twist;
   double model_v, model_w;  // the model's own output for the step
+  double model_yaw;         // the yaw integrated from the model's unscaled yaw rate
 };
 
 class BaseModelDriveTest : public ::testing::Test {
@@ -44,7 +49,10 @@ class BaseModelDriveTest : public ::testing::Test {
   flatland_server::World* world_ = nullptr;
   BaseModelDrive* plugin_ = nullptr;
   ros::NodeHandle nh_;
-  ros::Subscriber odom_sub_, truth_sub_;
+  ros::Subscriber odom_sub_, truth_sub_, twist_sub_;
+  geometry_msgs::TwistStamped last_twist_;
+  int twist_count_ = 0;
+  double model_yaw_ = 0.0;  // the initial pose of the world has yaw 0
   nav_msgs::Odometry last_odom_, last_truth_;
   int odom_count_ = 0, truth_count_ = 0, steps_ = 0;
   std::unique_ptr<bm::Shaper> model_;
@@ -78,16 +86,24 @@ class BaseModelDriveTest : public ::testing::Test {
           last_truth_ = *m;
           ++truth_count_;
         });
-    // wait for both connections: the plugin's publishers have a queue of one
+    twist_sub_ = nh_.subscribe<geometry_msgs::TwistStamped>(
+        "/" + prefix + "twist_out", 10,
+        [this](const geometry_msgs::TwistStampedConstPtr& m) {
+          last_twist_ = *m;
+          ++twist_count_;
+        });
+    // wait for the connections: the plugin's publishers have a queue of one
     ros::WallTime end = ros::WallTime::now() + ros::WallDuration(10.0);
     while ((odom_sub_.getNumPublishers() < 1 ||
-            truth_sub_.getNumPublishers() < 1) &&
+            truth_sub_.getNumPublishers() < 1 ||
+            twist_sub_.getNumPublishers() < 1) &&
            ros::WallTime::now() < end) {
       ros::spinOnce();
       ros::WallDuration(0.01).sleep();
     }
     ASSERT_GE(odom_sub_.getNumPublishers(), 1u);
     ASSERT_GE(truth_sub_.getNumPublishers(), 1u);
+    ASSERT_GE(twist_sub_.getNumPublishers(), 1u);
   }
 
   void TearDown() override { delete world_; }
@@ -104,19 +120,26 @@ class BaseModelDriveTest : public ::testing::Test {
               double cmd_w, bool track_model = true) {
     Sample s{};
     Command(cmd_v, cmd_w);
-    if (track_model) model_->Step(cmd_v, cmd_w, kDt, s.model_v, s.model_w);
+    if (track_model) {
+      model_->Step(cmd_v, cmd_w, kDt, s.model_v, s.model_w);
+      model_yaw_ += s.model_w * kDt;
+    }
+    s.model_yaw = model_yaw_;
     world_->Update(timekeeper);
     ++steps_;
     ros::WallTime end = ros::WallTime::now() + ros::WallDuration(5.0);
-    while ((odom_count_ < steps_ || truth_count_ < steps_) &&
+    while ((odom_count_ < steps_ || truth_count_ < steps_ ||
+            twist_count_ < steps_) &&
            ros::WallTime::now() < end) {
       ros::spinOnce();
       ros::WallDuration(0.0005).sleep();
     }
     EXPECT_EQ(odom_count_, steps_);
     EXPECT_EQ(truth_count_, steps_);
+    EXPECT_EQ(twist_count_, steps_);
     s.odom = last_odom_;
     s.truth = last_truth_;
+    s.twist = last_twist_;
     return s;
   }
 
@@ -154,6 +177,17 @@ TEST_F(BaseModelDriveTest, OdometryIsTheGroundTruthMotionDividedByTheScale) {
     // orientation unscaled
     EXPECT_EQ(s.odom.pose.pose.orientation.z, s.truth.pose.pose.orientation.z);
     EXPECT_EQ(s.odom.pose.pose.orientation.w, s.truth.pose.pose.orientation.w);
+    // the TwistStamped topic: the speed along the heading as stock DiffDrive computes it, divided once; the angular
+    // rate unscaled
+    const double heading = Yaw(s.truth);
+    const double true_speed = std::cos(heading) * s.truth.twist.twist.linear.x +
+                              std::sin(heading) * s.truth.twist.twist.linear.y;
+    EXPECT_NEAR(s.twist.twist.linear.x, true_speed / kScale, 1e-6);
+    EXPECT_EQ(s.twist.twist.angular.z, s.truth.twist.twist.angular.z);
+    // the yaw of both messages is the integral of the model's UNSCALED yaw rate (float32 accumulation over 100 steps
+    // is about 1e-5 rad; scaling the angle by 1/s would be 1e-2 rad after 0.8 rad)
+    EXPECT_NEAR(Yaw(s.truth), s.model_yaw, 1e-4);
+    EXPECT_NEAR(Yaw(s.odom), s.model_yaw, 1e-4);
     // nothing scaled twice, and the ground truth is the model's motion: the
     // linear speed is the model's output (v_scale in it, odometry_scale not),
     // the odometry is that divided once
