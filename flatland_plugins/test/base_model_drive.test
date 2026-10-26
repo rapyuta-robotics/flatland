@@ -1,0 +1,6 @@
+<!--
+Test launchfile for base_model_drive_test: rosmaster must run so that the plugin's topics can be read.
+-->
+<launch>
+  <test pkg="flatland_plugins" type="base_model_drive_test" test-name="base_model_drive_test" />
+</launch>

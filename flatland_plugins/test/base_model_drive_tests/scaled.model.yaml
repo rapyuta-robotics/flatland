@@ -1,0 +1,21 @@
+# Synthetic model for base_model_drive_test: one body and BaseModelDrive with the parameter file of the environment variable
+bodies:
+  - name: base
+    pose: [0, 0, 0]
+    type: dynamic
+    color: [1, 1, 0, 1]
+    footprints:
+      - type: polygon
+        density: 1
+        layers: []
+        points: [[0.3, 0.2], [-0.3, 0.2], [-0.3, -0.2], [0.3, -0.2]]
+plugins:
+  - type: BaseModelDrive
+    name: drive
+    body: base
+    params_file: $eval env("BASE_MODEL_DRIVE_TEST_PARAMS")
+    twist_sub: cmd_in
+    odom_pub: odom_out
+    ground_truth_pub: gt_out
+    enable_twist_pub: false
+    enable_tf_pub: false

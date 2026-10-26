@@ -1,0 +1,22 @@
+# Made-up values for base_model_drive_test; they are the values of no robot.
+schema_version: 1
+name: odometry_scale_test
+calibrated_step_s: 0.02
+parameters:
+  delay_s: 0.04
+  tau_lin_s: 0.1
+  tau_ang_s: 0.15
+  a_lin_up: 1.5
+  a_lin_dn: 2.0
+  a_ang: 3.0
+  jerk_lin: .inf
+  jerk_ang: .inf
+  yaw_scale: 0.9
+  v_min: -1.0
+  v_max: 1.5
+  w_max: 2.0
+  yaw_k0: 0.02
+  yaw_kshort: 0.3
+  yaw_klong: 0.25
+  v_scale: 0.97
+  odometry_scale: 0.98

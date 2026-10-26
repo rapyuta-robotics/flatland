@@ -197,6 +197,12 @@ if(CATKIN_ENABLE_TESTING)
                     test/tween_test.cpp)
   target_link_libraries(tween_test flatland_plugins_lib ${catkin_LIBRARIES})
 
+  # BaseModelDrive in a flatland world: the published odometry against the ground truth (odometry_scale)
+  add_rostest_gtest(base_model_drive_test test/base_model_drive.test
+                    test/base_model_drive_test.cpp)
+  target_link_libraries(base_model_drive_test flatland_plugins_lib ${catkin_LIBRARIES} yaml-cpp)
+  target_compile_options(base_model_drive_test PRIVATE -ffp-contract=off)
+
   add_rostest_gtest(gps_test test/gps_test.test
                     test/gps_test.cpp)
   target_link_libraries(gps_test flatland_plugins_lib)
