@@ -4,8 +4,9 @@
 //   schema_version: 1
 //   name: example
 //   calibrated_step_s: 0.02           # or null
-//   parameters: {delay_s: ..., ...}   # exactly the twelve parameters; .inf is
-//   allowed where unlimited
+//   parameters: {delay_s: ..., ...}   # the twelve required parameters; .inf is
+//   allowed where unlimited. Optional: yaw_k0, yaw_kshort, yaw_klong, v_scale,
+//   odometry_scale (absent = no effect).
 //   provenance: {...}                 # optional, any mapping
 #ifndef FLATLAND_PLUGINS_BASE_MODEL_PARAMS_H
 #define FLATLAND_PLUGINS_BASE_MODEL_PARAMS_H
@@ -116,8 +117,14 @@ inline ParamFile ParseParamFile(const YAML::Node& doc) {
       {"jerk_lin", &Params::jerk_lin},   {"jerk_ang", &Params::jerk_ang},
       {"yaw_scale", &Params::yaw_scale}, {"v_min", &Params::v_min},
       {"v_max", &Params::v_max},         {"w_max", &Params::w_max}};
+  // Optional: absent keeps the Params default, which has no effect.
+  const Field optional_fields[] = {
+      {"yaw_k0", &Params::yaw_k0},         {"yaw_kshort", &Params::yaw_kshort},
+      {"yaw_klong", &Params::yaw_klong},   {"v_scale", &Params::v_scale},
+      {"odometry_scale", &Params::odometry_scale}};
   std::set<std::string> known;
   for (const Field& f : fields) known.insert(f.name);
+  for (const Field& f : optional_fields) known.insert(f.name);
   for (const auto& kv : values) {
     const std::string k = kv.first.as<std::string>();
     detail::Number(kv.second, "parameter '" + k + "'");
@@ -127,6 +134,10 @@ inline ParamFile ParseParamFile(const YAML::Node& doc) {
     if (!values[f.name].IsDefined())
       throw ParamFileError(std::string("missing parameter(s): ") + f.name);
     out.params.*(f.member) = detail::Number(values[f.name], f.name);
+  }
+  for (const Field& f : optional_fields) {
+    if (values[f.name].IsDefined())
+      out.params.*(f.member) = detail::Number(values[f.name], f.name);
   }
   try {
     Validate(out.params);

@@ -142,6 +142,41 @@ TEST(ParamsIo, ShippedFilesLoad) {
   }
 }
 
+TEST(ParamsIo, OptionalTermsDefaultToNoEffect) {
+  const auto f = ParseParamFile(Good());
+  EXPECT_EQ(f.params.yaw_k0, 0.0);
+  EXPECT_EQ(f.params.yaw_kshort, 0.0);
+  EXPECT_EQ(f.params.yaw_klong, 0.0);
+  EXPECT_EQ(f.params.v_scale, 1.0);
+  EXPECT_EQ(f.params.odometry_scale, 1.0);
+}
+
+TEST(ParamsIo, ReadsAndChecksTheOptionalTerms) {
+  YAML::Node d = Good();
+  d["parameters"]["yaw_k0"] = -0.02;
+  d["parameters"]["yaw_kshort"] = 0.3;
+  d["parameters"]["yaw_klong"] = 0.25;
+  d["parameters"]["v_scale"] = 0.97;
+  d["parameters"]["odometry_scale"] = 0.99;
+  const auto f = ParseParamFile(d);
+  EXPECT_EQ(f.params.yaw_k0, -0.02);
+  EXPECT_EQ(f.params.yaw_kshort, 0.3);
+  EXPECT_EQ(f.params.yaw_klong, 0.25);
+  EXPECT_EQ(f.params.v_scale, 0.97);
+  EXPECT_EQ(f.params.odometry_scale, 0.99);
+  d["parameters"]["yaw_kshort"] = -0.3;
+  ExpectRefused(d, "yaw_kshort");
+  d = Good();
+  d["parameters"]["v_scale"] = 0.0;
+  ExpectRefused(d, "v_scale");
+  d = Good();
+  d["parameters"]["odometry_scale"] = "big";
+  ExpectRefused(d, "odometry_scale");
+  d = Good();
+  d["parameters"]["odometry_scale"] = -1.0;
+  ExpectRefused(d, "odometry_scale");
+}
+
 int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

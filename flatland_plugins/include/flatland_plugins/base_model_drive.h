@@ -44,6 +44,9 @@ class BaseModelDrive : public flatland_server::ModelPlugin {
 
   flatland_server::ModelBody* body_ = nullptr;
   std::unique_ptr<flatland_plugins::base_model::Shaper> shaper_;
+  // The published odometry is the ground-truth motion divided by the
+  // parameter file's odometry_scale; the ground truth is not scaled.
+  flatland_plugins::base_model::OdometryScaler odom_scaler_{1.0};
   double calibrated_step_s_ = 0.0;
   bool warned_step_ = false;
   bool started_ = false;

@@ -13,7 +13,14 @@ Per step of length `dt`, from the command `cmd` that is current at the step:
    reaches the target ends on it exactly.
 4. Zero snap. An axis whose delayed input is exactly 0 and whose speed is below 1e-3 is set to exactly 0
    (with its lag and acceleration state).
-5. Output `(v, yaw_scale * w)`.
+5. Output `(v_scale * v, yaw_scale * w * f)`, with the yaw-sag factor
+   `f = max(0, 1 + yaw_k0 - yaw_kshort * |dv_0.2| - yaw_klong * |dv_0.6|)`, where `dv_T` is the speed command of this
+   step minus the speed command `T` seconds earlier (the undelayed command, `n_T = floor(T / dt + 0.5)` steps back,
+   zero before the start). `f` is skipped when the three k's are 0 and `v_scale` when it is 1, so a file without them
+   steps bit for bit as before. The factor applies on every output path (axes, per-wheel cap, wheel space).
+
+`odometry_scale` is a parameter of the file that the stepper does not use: the plugin divides the published odometry
+motion by it (see the plugin docs).
 
 The same source runs under numba for the fit and as plain Python for the tests.
 """
@@ -40,8 +47,14 @@ PARAM_NAMES = (
 # Optional: wheel_base_m > 0 switches the rate limits to wheel space (half the wheel separation, in m).
 # `wheel_acc_max` > 0 (needs wheel_base_m) keeps the axis limiter and adds a per-wheel acceleration cap after it;
 # `wheel_dec_max` > 0 (needs wheel_acc_max) caps wheels that move toward zero separately.
-OPTIONAL_NAMES = ("wheel_base_m", "wheel_acc_max", "wheel_dec_max")
+OPTIONAL_NAMES = ("wheel_base_m", "wheel_acc_max", "wheel_dec_max",
+                  "yaw_k0", "yaw_kshort", "yaw_klong", "v_scale", "odometry_scale")
 P_WHEEL, P_WACC, P_WDEC = 12, 13, 14
+# Yaw sag (see the module docstring) and the linear gain; the defaults 0, 0, 0 and 1 are "no effect". `odometry_scale`
+# (default 1) is read by the plugin only.
+P_YK0, P_YKS, P_YKL, P_VSCALE, P_ODOM = 15, 16, 17, 18, 19
+OPTIONAL_DEFAULTS = {"yaw_k0": 0.0, "yaw_kshort": 0.0, "yaw_klong": 0.0, "v_scale": 1.0, "odometry_scale": 1.0}
+SAG_SHORT_S, SAG_LONG_S = 0.2, 0.6
 
 INF = math.inf
 SNAP_V = 1e-3   # m/s
@@ -86,6 +99,14 @@ def validate_params(values: dict) -> None:
         raise ValueError("wheel_acc_max needs wheel_base_m > 0")
     if v.get("wheel_dec_max", 0.0) > 0.0 and not v.get("wheel_acc_max", 0.0) > 0.0:
         raise ValueError("wheel_dec_max needs wheel_acc_max > 0")
+    if "yaw_k0" in v and not math.isfinite(v["yaw_k0"]):
+        raise ValueError("yaw_k0 must be finite")
+    for k in ("yaw_kshort", "yaw_klong"):
+        if k in v and not (math.isfinite(v[k]) and v[k] >= 0.0):
+            raise ValueError(f"{k} must be finite and >= 0")
+    for k in ("v_scale", "odometry_scale"):
+        if k in v and not (math.isfinite(v[k]) and v[k] > 0.0):
+            raise ValueError(f"{k} must be finite and > 0")
     if v["v_min"] > 0.0:
         raise ValueError("v_min must be <= 0")
     if v["v_max"] < 0.0:
@@ -95,8 +116,29 @@ def validate_params(values: dict) -> None:
 def vector(values: dict) -> np.ndarray:
     """Parameter dict -> float64 vector in PARAM_NAMES order (validated)."""
     validate_params(values)
-    return np.array([float(values[k]) for k in PARAM_NAMES] + [float(values.get(k, 0.0)) for k in OPTIONAL_NAMES],
+    return np.array([float(values[k]) for k in PARAM_NAMES]
+                    + [float(values.get(k, OPTIONAL_DEFAULTS.get(k, 0.0))) for k in OPTIONAL_NAMES],
                     dtype=np.float64)
+
+
+def sag_steps(seconds: float, dt: float) -> int:
+    """n_T = floor(T / dt + 0.5): the steps in T seconds (10 and 30 at dt 0.02 for T = 0.2 and 0.6)."""
+    return int(math.floor(seconds / dt + 0.5))
+
+
+@njit(cache=True)
+def _sag_on(p):
+    return p[P_YK0] != 0.0 or p[P_YKS] != 0.0 or p[P_YKL] != 0.0
+
+
+@njit(cache=True)
+def _sag(p, cmd_v, k, n1, n2):
+    """The yaw-sag factor at output step k (call only if `_sag_on`)."""
+    c = cmd_v[k]
+    d1 = abs(c - (cmd_v[k - n1] if k - n1 >= 0 else 0.0))
+    d2 = abs(c - (cmd_v[k - n2] if k - n2 >= 0 else 0.0))
+    f = 1.0 + p[P_YK0] - p[P_YKS] * d1 - p[P_YKL] * d2
+    return f if f > 0.0 else 0.0
 
 
 def delay_steps(delay_s: float, dt: float) -> int:
@@ -152,6 +194,9 @@ def _wheel_axis(x, a, target, dt, up, dn, jerk):
 @njit(cache=True)
 def _simulate_wheels(p, cmd_v, cmd_w, dt, out_v, out_w):
     n = len(cmd_v)
+    n1 = int(math.floor(0.2 / dt + 0.5))
+    n2 = int(math.floor(0.6 / dt + 0.5))
+    sag = _sag_on(p)
     b = p[P_WHEEL]
     nd = int(math.floor(p[P_DELAY] / dt + 0.5))
     lag_v = 0.0
@@ -195,6 +240,10 @@ def _simulate_wheels(p, cmd_v, cmd_w, dt, out_v, out_w):
             ar = 0.0
         out_v[k] = 0.5 * (vl + vr)
         out_w[k] = p[P_YAW_SCALE] * (vr - vl) / (2.0 * b)
+        if sag:
+            out_w[k] *= _sag(p, cmd_v, k, n1, n2)
+        if p[P_VSCALE] != 1.0:
+            out_v[k] *= p[P_VSCALE]
 
 
 @njit(cache=True)
@@ -231,6 +280,9 @@ def _simulate_axes(p, cmd_v, cmd_w, dt, out_v, out_w, flags):
     cap_up = p[P_WACC]
     cap_dn = p[P_WDEC] if p[P_WDEC] > 0.0 else p[P_WACC]
     b = p[P_WHEEL]
+    n1 = int(math.floor(0.2 / dt + 0.5))
+    n2 = int(math.floor(0.6 / dt + 0.5))
+    sag = _sag_on(p)
     wl = 0.0
     wr = 0.0
     n = len(cmd_v)
@@ -274,6 +326,10 @@ def _simulate_axes(p, cmd_v, cmd_w, dt, out_v, out_w, flags):
         else:
             out_v[k] = v
             out_w[k] = p[P_YAW_SCALE] * w
+        if sag:
+            out_w[k] *= _sag(p, cmd_v, k, n1, n2)
+        if p[P_VSCALE] != 1.0:
+            out_v[k] *= p[P_VSCALE]
 
 
 def cap_binding_steps(p, cmd_v, cmd_w, dt):

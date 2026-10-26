@@ -13,10 +13,14 @@ from flatland_base_model_tool import drives, scoring, stepper
 DT = 0.02
 BASE = {"delay_s": 0.06, "tau_lin_s": 0.1, "tau_ang_s": 0.1, "a_lin_up": 0.8, "a_lin_dn": 1.2, "a_ang": 1.6,
         "jerk_lin": 5.0, "jerk_ang": 20.0, "yaw_scale": 0.9, "v_min": -0.3, "v_max": 1.2, "w_max": 0.8,
-        "wheel_base_m": 0.0, "wheel_acc_max": 0.0, "wheel_dec_max": 0.0}
+        "wheel_base_m": 0.0, "wheel_acc_max": 0.0, "wheel_dec_max": 0.0,
+        "yaw_k0": 0.0, "yaw_kshort": 0.0, "yaw_klong": 0.0, "v_scale": 1.0}
 CHANGES = {"delay_s": 0.1, "tau_lin_s": 0.2, "tau_ang_s": 0.2, "a_lin_up": 0.6, "a_lin_dn": 1.0, "a_ang": 0.5,
            "jerk_lin": 2.0, "jerk_ang": 5.0, "yaw_scale": 0.8, "v_min": -0.2, "v_max": 1.0, "w_max": 0.6,
-           "wheel_base_m": 0.2, "wheel_acc_max": 0.8, "wheel_dec_max": 0.6}
+           "wheel_base_m": 0.2, "wheel_acc_max": 0.8, "wheel_dec_max": 0.6,
+           "yaw_k0": 0.05, "yaw_kshort": 0.3, "yaw_klong": 0.2, "v_scale": 0.98}
+# options of the parameter file that the stepper does not use: the plugin applies them to its published odometry
+STEPPER_NEUTRAL = {"odometry_scale"}
 # the options that are only valid together with another one are perturbed from a base that has it
 BASE_FOR = {"wheel_acc_max": {"wheel_base_m": 0.2},
             "wheel_dec_max": {"wheel_base_m": 0.2, "wheel_acc_max": 1.3}}
@@ -44,7 +48,14 @@ def drive():
 
 
 def test_options_listed_here_are_all_the_options():
-    assert set(CHANGES) == set(stepper.PARAM_NAMES) | set(stepper.OPTIONAL_NAMES)
+    assert set(CHANGES) == set(stepper.PARAM_NAMES) | set(stepper.OPTIONAL_NAMES) - STEPPER_NEUTRAL
+
+
+def test_odometry_scale_leaves_the_stepper_and_the_scored_track_unchanged():
+    cv, cw = commands()
+    a = stepper.run(stepper.vector(BASE), cv, cw, DT)
+    b = stepper.run(stepper.vector({**BASE, "odometry_scale": 0.97}), cv, cw, DT)
+    assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
 
 
 @pytest.mark.parametrize("option", sorted(CHANGES))

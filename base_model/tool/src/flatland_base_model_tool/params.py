@@ -5,7 +5,7 @@ A parameter file is YAML:
     schema_version: 1
     name: example
     calibrated_step_s: 0.02          # or null: valid at any step size
-    parameters: {delay_s: ..., ...}  # exactly stepper.PARAM_NAMES; `.inf` means unlimited
+    parameters: {delay_s: ..., ...}  # stepper.PARAM_NAMES, plus any stepper.OPTIONAL_NAMES; `.inf` means unlimited
     provenance: {...}                # optional free-form mapping, logged and published by the plugin; never used to drive
 
 The plugin applies the same checks at load.
@@ -80,7 +80,8 @@ def make(name: str, values: dict, calibrated_step_s, provenance: dict) -> dict:
         "name": name,
         "calibrated_step_s": calibrated_step_s,
         "parameters": {k: float(values[k]) for k in stepper.PARAM_NAMES + tuple(
-            k for k in stepper.OPTIONAL_NAMES if values.get(k, 0.0) != 0.0)},
+            k for k in stepper.OPTIONAL_NAMES
+            if values.get(k, stepper.OPTIONAL_DEFAULTS.get(k, 0.0)) != stepper.OPTIONAL_DEFAULTS.get(k, 0.0))},
         "provenance": provenance,
     }
     return validate(doc)

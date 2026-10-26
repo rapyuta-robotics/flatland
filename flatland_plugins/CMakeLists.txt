@@ -173,6 +173,7 @@ if(CATKIN_ENABLE_TESTING)
     target_compile_options(${base_model_test} PRIVATE -ffp-contract=off)
     target_compile_definitions(${base_model_test} PRIVATE
       FBM_TEST_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/../base_model/test_vectors/stepper.json"
+      FBM_TEST_VECTORS_SAG="${CMAKE_CURRENT_SOURCE_DIR}/../base_model/test_vectors/stepper_sag.json"
       FBM_PARAMS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../base_model/params")
   endforeach()
 

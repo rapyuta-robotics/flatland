@@ -118,6 +118,8 @@ void BaseModelDrive::OnInitialize(const YAML::Node& config) {
                                          e.what());
   }
   shaper_.reset(new flatland_plugins::base_model::Shaper(file.params));
+  odom_scaler_ =
+      flatland_plugins::base_model::OdometryScaler(file.params.odometry_scale);
   calibrated_step_s_ = file.calibrated_step_s;
   const std::string description = flatland_plugins::base_model::Describe(file);
   ROS_INFO_NAMED(kLog, "parameter set %s from %s\n%s", file.name.c_str(),
@@ -173,6 +175,7 @@ void BaseModelDrive::BeforePhysicsStep(
     // simulated time went backwards: the run was restarted, so nothing of the
     // old motion carries over
     shaper_->Reset();
+    odom_scaler_.Reset();
     twist_msg_ = geometry_msgs::Twist();
     ROS_WARN_NAMED(kLog,
                    "simulated time went back (%.3f s to %.3f s): state reset",
@@ -234,6 +237,9 @@ void BaseModelDrive::BeforePhysicsStep(
 
 void BaseModelDrive::AfterPhysicsStep(
     const flatland_server::Timekeeper& timekeeper) {
+  // the odometry position integrates every step, published or not
+  const b2Vec2 position = body_->physics_body_->GetPosition();
+  odom_scaler_.Update(position.x, position.y);
   if (publish_pending_) {
     publish_pending_ = false;
     Publish(timekeeper);
@@ -266,6 +272,12 @@ void BaseModelDrive::Publish(const flatland_server::Timekeeper& timekeeper) {
   odom_msg_.header.stamp = timekeeper.GetSimTime();
   odom_msg_.pose.pose = ground_truth_msg_.pose.pose;
   odom_msg_.twist.twist = ground_truth_msg_.twist.twist;
+  odom_msg_.pose.pose.position.x = odom_scaler_.x();
+  odom_msg_.pose.pose.position.y = odom_scaler_.y();
+  odom_msg_.twist.twist.linear.x =
+      odom_scaler_.Velocity(ground_truth_msg_.twist.twist.linear.x);
+  odom_msg_.twist.twist.linear.y =
+      odom_scaler_.Velocity(ground_truth_msg_.twist.twist.linear.y);
   odom_msg_.pose.pose.position.x += noise_gen_[0](rng_);
   odom_msg_.pose.pose.position.y += noise_gen_[1](rng_);
   odom_msg_.pose.pose.orientation =
@@ -282,8 +294,9 @@ void BaseModelDrive::Publish(const flatland_server::Timekeeper& timekeeper) {
     msg.header.stamp = timekeeper.GetSimTime();
     msg.header.frame_id = odom_msg_.child_frame_id;
     // as stock DiffDrive computes it
-    msg.twist.linear.x = std::cos(angle) * linear_vel_local.x +
-                         std::sin(angle) * linear_vel_local.y +
+    msg.twist.linear.x = odom_scaler_.Velocity(
+                             std::cos(angle) * linear_vel_local.x +
+                             std::sin(angle) * linear_vel_local.y) +
                          noise_gen_[3](rng_);
     msg.twist.angular.z = angular_vel + noise_gen_[5](rng_);
     twist_pub_.publish(msg);

@@ -18,7 +18,15 @@
 //  4. Zero snap: an axis whose delayed input is exactly 0 and whose speed is
 //  below 1e-3 is set to exactly 0
 //     (with its lag and acceleration state).
-//  5. Output (v, yaw_scale * w).
+//  5. Output (v_scale * v, yaw_scale * w * f). The yaw-sag factor
+//     f = max(0, 1 + yaw_k0 - yaw_kshort |dv_0.2| - yaw_klong |dv_0.6|), with
+//     dv_T = (the undelayed speed command of this step) - (the one T s
+//     earlier, n_T = floor(T / dt + 0.5) steps back, zero before the start).
+//     f is skipped when the three k's are 0 and v_scale when it is 1, so a
+//     parameter set without them steps bit for bit as before.
+//
+// OdometryScaler (at the end) is the plugin's odometry output scale; it is not
+// part of the stepper.
 #ifndef FLATLAND_PLUGINS_BASE_MODEL_SHAPER_H
 #define FLATLAND_PLUGINS_BASE_MODEL_SHAPER_H
 
@@ -50,7 +58,18 @@ struct Params {
   double v_min = -kInf;
   double v_max = kInf;
   double w_max = kInf;
+  // Optional terms; the defaults are "no effect".
+  double yaw_k0 = 0.0;      // may be negative
+  double yaw_kshort = 0.0;  // >= 0, on |dv_0.2|
+  double yaw_klong = 0.0;   // >= 0, on |dv_0.6|
+  double v_scale = 1.0;     // > 0, linear output gain
+  // True distance over odometry distance: the published odometry motion is the
+  // ground-truth motion divided by this. Not used by Shaper.
+  double odometry_scale = 1.0;  // > 0
 };
+
+constexpr double kSagShortS = 0.2;
+constexpr double kSagLongS = 0.6;
 
 // Same rules as stepper.validate_params. Throws std::invalid_argument.
 inline void Validate(const Params& p) {
@@ -94,10 +113,29 @@ inline void Validate(const Params& p) {
   }
   if (p.v_min > 0.0) throw std::invalid_argument("v_min must be <= 0");
   if (p.v_max < 0.0) throw std::invalid_argument("v_max must be >= 0");
+  if (!std::isfinite(p.yaw_k0))
+    throw std::invalid_argument("yaw_k0 must be finite");
+  for (const Named& n : {Named{"yaw_kshort", p.yaw_kshort},
+                         Named{"yaw_klong", p.yaw_klong}}) {
+    if (!(std::isfinite(n.value) && n.value >= 0.0))
+      throw std::invalid_argument(std::string(n.name) +
+                                  " must be finite and >= 0");
+  }
+  for (const Named& n : {Named{"v_scale", p.v_scale},
+                         Named{"odometry_scale", p.odometry_scale}}) {
+    if (!(std::isfinite(n.value) && n.value > 0.0))
+      throw std::invalid_argument(std::string(n.name) +
+                                  " must be finite and > 0");
+  }
 }
 
 inline long DelaySteps(double delay_s, double dt) {
   return static_cast<long>(std::floor(delay_s / dt + 0.5));
+}
+
+// Steps in `seconds`: 10 and 30 at dt 0.02 for the two sag windows.
+inline long SagSteps(double seconds, double dt) {
+  return static_cast<long>(std::floor(seconds / dt + 0.5));
 }
 
 // One rate-limited axis step.
@@ -150,6 +188,7 @@ class Shaper {
   // Back to rest, with an empty command history.
   void Reset() {
     hist_.clear();
+    cmd_v_hist_.clear();
     lag_v_ = lag_w_ = v_ = av_ = w_ = aw_ = 0.0;
   }
 
@@ -158,6 +197,15 @@ class Shaper {
   void Step(double cmd_v, double cmd_w, double dt, double& out_v,
             double& out_w) {
     const long nd = DelaySteps(p_.delay_s, dt);
+    // the undelayed speed command, for the yaw sag
+    const long n1 = SagSteps(kSagShortS, dt), n2 = SagSteps(kSagLongS, dt);
+    const bool sag = SagOn();
+    if (sag) {
+      cmd_v_hist_.push_back(cmd_v);
+      while (static_cast<long>(cmd_v_hist_.size()) > n2 + 1 &&
+             static_cast<long>(cmd_v_hist_.size()) > n1 + 1)
+        cmd_v_hist_.pop_front();
+    }
     hist_.emplace_back(cmd_v, cmd_w);
     while (static_cast<long>(hist_.size()) > nd + 1) hist_.pop_front();
     double u_v = 0.0, u_w = 0.0;
@@ -184,14 +232,72 @@ class Shaper {
     if (u_w == 0.0 && std::fabs(w_) < kSnapW) lag_w_ = w_ = aw_ = 0.0;
     out_v = v_;
     out_w = p_.yaw_scale * w_;
+    if (sag) {
+      const long size = static_cast<long>(cmd_v_hist_.size());
+      const double d1 = std::fabs(cmd_v - (size > n1 ? cmd_v_hist_[size - 1 - n1] : 0.0));
+      const double d2 = std::fabs(cmd_v - (size > n2 ? cmd_v_hist_[size - 1 - n2] : 0.0));
+      const double f = 1.0 + p_.yaw_k0 - p_.yaw_kshort * d1 - p_.yaw_klong * d2;
+      out_w *= (f > 0.0 ? f : 0.0);
+    }
+    if (p_.v_scale != 1.0) out_v *= p_.v_scale;
   }
 
   const Params& params() const { return p_; }
 
  private:
+  bool SagOn() const {
+    return p_.yaw_k0 != 0.0 || p_.yaw_kshort != 0.0 || p_.yaw_klong != 0.0;
+  }
+
   Params p_;
   std::deque<std::pair<double, double>> hist_;
+  std::deque<double> cmd_v_hist_;
   double lag_v_ = 0.0, lag_w_ = 0.0, v_ = 0.0, av_ = 0.0, w_ = 0.0, aw_ = 0.0;
+};
+
+// The odometry output scale. The published odometry motion is the ground-truth
+// motion divided by `odometry_scale` (s = true distance / odometry distance, as
+// calibrated on the real robot): the linear velocity by Velocity(), and the
+// position by integrating the divided displacement, which keeps the odometry
+// heading equal to the true heading. With s == 1 the position is returned as
+// given, bit for bit. Call Update() once per physics step, with the true
+// position after the step; the odometry origin is the first position seen.
+class OdometryScaler {
+ public:
+  explicit OdometryScaler(double scale) : s_(scale) {}
+
+  double scale() const { return s_; }
+
+  void Reset() { started_ = false; }
+
+  void Update(double x, double y) {
+    if (s_ == 1.0) {
+      ox_ = x;
+      oy_ = y;
+      return;
+    }
+    if (!started_) {
+      started_ = true;
+      ox_ = x;
+      oy_ = y;
+    } else {
+      ox_ += (x - px_) / s_;
+      oy_ += (y - py_) / s_;
+    }
+    px_ = x;
+    py_ = y;
+  }
+
+  double x() const { return ox_; }
+  double y() const { return oy_; }
+
+  // A linear velocity component of the ground truth, as the odometry reports it.
+  double Velocity(double v) const { return s_ == 1.0 ? v : v / s_; }
+
+ private:
+  double s_;
+  bool started_ = false;
+  double px_ = 0.0, py_ = 0.0, ox_ = 0.0, oy_ = 0.0;
 };
 
 }  // namespace base_model

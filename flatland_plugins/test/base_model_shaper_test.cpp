@@ -238,6 +238,222 @@ TEST(Validate, RejectsWhatPythonRejects) {
   }
 }
 
+namespace {
+
+Params SagParams() {
+  Params p = Limited();
+  p.delay_s = 0.06;
+  p.tau_ang_s = 0.1;
+  p.yaw_scale = 0.9;
+  p.yaw_k0 = 0.02;
+  p.yaw_kshort = 0.3;
+  p.yaw_klong = 0.25;
+  p.v_scale = 0.97;
+  return p;
+}
+
+std::vector<double> Pseudo(unsigned seed, size_t n, double scale) {
+  std::vector<double> v(n);
+  unsigned state = seed;
+  for (size_t k = 0; k < n; ++k) {
+    if (k % 15 == 0) state = state * 1103515245u + 12345u;
+    v[k] = (static_cast<int>((state >> 8) % 41) - 20) / 20.0 * scale;
+  }
+  return v;
+}
+
+}  // namespace
+
+TEST(TestVectors, SagMatchReferenceStepper) {
+  const YAML::Node doc = YAML::LoadFile(FBM_TEST_VECTORS_SAG);
+  const double tol = doc["tolerance"].as<double>();
+  ASSERT_EQ(doc["cases"].size(), 120u);
+  for (const auto& c : doc["cases"]) {
+    const std::string name = c["name"].as<std::string>();
+    const double dt = c["dt"].as<double>();
+    const Params p = ParamsOf(c["params"]);
+    const std::vector<double> cv = Seq(c["cmd_v"]), cw = Seq(c["cmd_w"]);
+    const std::vector<double> ev = Seq(c["out_v"]), ew = Seq(c["out_w"]);
+    std::vector<double> ow;
+    const std::vector<double> ov = RunShaper(p, cv, cw, dt, &ow);
+    ASSERT_EQ(ov.size(), ev.size()) << name;
+    double worst = 0.0;
+    for (size_t k = 0; k < ov.size(); ++k) {
+      worst = std::max(
+          worst, std::max(std::fabs(ov[k] - ev[k]), std::fabs(ow[k] - ew[k])));
+    }
+    EXPECT_LE(worst, tol) << name;
+  }
+}
+
+// With the terms at their defaults the outputs are exactly the plain shaper's:
+// the yaw output is yaw_scale times the same shaped yaw as without the scale
+// (one multiplication), and the linear output is the shaped speed itself.
+TEST(Sag, DefaultsChangeNothing) {
+  Params plain = Limited();
+  plain.delay_s = 0.06;
+  plain.tau_ang_s = 0.1;
+  plain.yaw_scale = 0.9;
+  Params explicit_defaults = plain;
+  explicit_defaults.yaw_k0 = explicit_defaults.yaw_kshort =
+      explicit_defaults.yaw_klong = 0.0;
+  explicit_defaults.v_scale = 1.0;
+  explicit_defaults.odometry_scale = 1.0;
+  Params unscaled = plain;
+  unscaled.yaw_scale = 1.0;
+  const auto cv = Pseudo(3, 1500, 1.4), cw = Pseudo(9, 1500, 1.5);
+  std::vector<double> ow_a, ow_b, ow_u;
+  const auto ov_a = RunShaper(plain, cv, cw, 0.02, &ow_a);
+  const auto ov_b = RunShaper(explicit_defaults, cv, cw, 0.02, &ow_b);
+  const auto ov_u = RunShaper(unscaled, cv, cw, 0.02, &ow_u);
+  for (size_t k = 0; k < cv.size(); ++k) {
+    EXPECT_EQ(ov_a[k], ov_b[k]);
+    EXPECT_EQ(ow_a[k], ow_b[k]);
+    EXPECT_EQ(ov_a[k], ov_u[k]);
+    EXPECT_EQ(ow_a[k], 0.9 * ow_u[k]);
+  }
+}
+
+TEST(Sag, FactorOnAStepFromRest) {
+  Params p = Unlimited();
+  p.yaw_k0 = 0.02;
+  p.yaw_kshort = 0.3;
+  p.yaw_klong = 0.25;
+  std::vector<double> ow;
+  RunShaper(p, std::vector<double>(60, 1.0), std::vector<double>(60, 1.0), 0.02,
+            &ow);
+  EXPECT_NEAR(ow[5], 1 + 0.02 - 0.3 - 0.25, 1e-12);   // both windows reach before the start
+  EXPECT_NEAR(ow[10], 1 + 0.02 - 0.25, 1e-12);        // 0.2 s window now sees the 1.0
+  EXPECT_NEAR(ow[29], 1 + 0.02 - 0.25, 1e-12);
+  EXPECT_NEAR(ow[30], 1.02, 1e-12);                   // 0.6 s window too
+  EXPECT_NEAR(ow[59], 1.02, 1e-12);
+}
+
+TEST(Sag, WindowsAreFloorTOverDtPlusHalf) {
+  using flatland_plugins::base_model::SagSteps;
+  EXPECT_EQ(SagSteps(0.2, 0.02), 10);
+  EXPECT_EQ(SagSteps(0.6, 0.02), 30);
+  EXPECT_EQ(SagSteps(0.2, 0.04), 5);
+  EXPECT_EQ(SagSteps(0.6, 0.04), 15);
+  EXPECT_EQ(SagSteps(0.2, 0.08), 3);
+  EXPECT_EQ(SagSteps(0.6, 0.08), 8);
+}
+
+TEST(Sag, UsesTheUndelayedCommandAndFloorsAtZero) {
+  Params p = Unlimited();
+  p.delay_s = 0.1;
+  p.yaw_kshort = 0.5;
+  std::vector<double> cv(120, 0.0), ow;
+  for (size_t k = 40; k < cv.size(); ++k) cv[k] = 1.0;
+  RunShaper(p, cv, std::vector<double>(120, 1.0), 0.02, &ow);
+  // the dip is on the steps 40..49, from the command change, not 5 steps later
+  EXPECT_DOUBLE_EQ(ow[39], 1.0);
+  EXPECT_DOUBLE_EQ(ow[40], 0.5);
+  EXPECT_DOUBLE_EQ(ow[49], 0.5);
+  EXPECT_DOUBLE_EQ(ow[50], 1.0);
+  p.yaw_kshort = 1.0;
+  p.yaw_klong = 1.0;
+  cv.assign(60, 0.0);
+  for (size_t k = 10; k < cv.size(); ++k) cv[k] = 2.0;
+  RunShaper(p, cv, std::vector<double>(60, 1.0), 0.02, &ow);
+  EXPECT_EQ(ow[12], 0.0);
+}
+
+TEST(Sag, VScaleIsAGainOnTheLinearOutputOnly) {
+  Params p = SagParams();
+  p.yaw_k0 = p.yaw_kshort = p.yaw_klong = 0.0;
+  Params q = p;
+  q.v_scale = 1.0;
+  const auto cv = Pseudo(5, 800, 1.4), cw = Pseudo(6, 800, 1.5);
+  std::vector<double> ow_p, ow_q;
+  const auto ov_p = RunShaper(p, cv, cw, 0.02, &ow_p);
+  const auto ov_q = RunShaper(q, cv, cw, 0.02, &ow_q);
+  for (size_t k = 0; k < cv.size(); ++k) {
+    EXPECT_EQ(ov_p[k], ov_q[k] * 0.97);
+    EXPECT_EQ(ow_p[k], ow_q[k]);
+  }
+}
+
+TEST(Sag, ResetForgetsTheCommandHistory) {
+  Params p = Unlimited();
+  p.yaw_kshort = 0.5;
+  Shaper s(p);
+  double v = 0, w = 0;
+  for (int k = 0; k < 50; ++k) s.Step(1.0, 1.0, 0.02, v, w);
+  s.Reset();
+  s.Step(1.0, 1.0, 0.02, v, w);  // like the first step of a drive: dv = 1
+  EXPECT_DOUBLE_EQ(w, 0.5);
+}
+
+TEST(Validate, RejectsBadOptionalTerms) {
+  struct Case {
+    void (*mutate)(Params&);
+    const char* text;
+  };
+  const Case cases[] = {
+      {[](Params& p) { p.yaw_k0 = kInf; }, "yaw_k0"},
+      {[](Params& p) { p.yaw_k0 = std::nan(""); }, "yaw_k0"},
+      {[](Params& p) { p.yaw_kshort = -0.1; }, "yaw_kshort"},
+      {[](Params& p) { p.yaw_klong = -0.1; }, "yaw_klong"},
+      {[](Params& p) { p.v_scale = 0.0; }, "v_scale"},
+      {[](Params& p) { p.v_scale = kInf; }, "v_scale"},
+      {[](Params& p) { p.odometry_scale = 0.0; }, "odometry_scale"},
+      {[](Params& p) { p.odometry_scale = -1.0; }, "odometry_scale"},
+  };
+  for (const Case& c : cases) {
+    Params p = Limited();
+    c.mutate(p);
+    try {
+      flatland_plugins::base_model::Validate(p);
+      ADD_FAILURE() << "accepted a bad value for " << c.text;
+    } catch (const std::invalid_argument& e) {
+      EXPECT_NE(std::string(e.what()).find(c.text), std::string::npos)
+          << e.what();
+    }
+  }
+  Params p = Limited();
+  p.yaw_k0 = -0.05;  // a negative k0 is allowed
+  flatland_plugins::base_model::Validate(p);
+}
+
+TEST(OdometryScaler, ScaleOfOneReturnsThePositionBitForBit) {
+  flatland_plugins::base_model::OdometryScaler o(1.0);
+  for (double x : {0.1, 3.7, -2.25, 1e-7}) {
+    o.Update(x, -x);
+    EXPECT_EQ(o.x(), x);
+    EXPECT_EQ(o.y(), -x);
+    EXPECT_EQ(o.Velocity(x), x);
+  }
+}
+
+TEST(OdometryScaler, DividesTheDisplacementAndTheVelocity) {
+  const double s = 0.99;
+  flatland_plugins::base_model::OdometryScaler o(s);
+  o.Update(5.0, -3.0);  // the odometry origin is the first position
+  EXPECT_EQ(o.x(), 5.0);
+  EXPECT_EQ(o.y(), -3.0);
+  double x = 5.0, y = -3.0, truth = 0.0, odom = 0.0;
+  double ox = o.x(), oy = o.y();
+  for (int k = 0; k < 1000; ++k) {
+    const double dx = 0.01 * std::cos(0.3), dy = 0.01 * std::sin(0.3);
+    x += dx;
+    y += dy;
+    o.Update(x, y);
+    truth += std::hypot(dx, dy);
+    odom += std::hypot(o.x() - ox, o.y() - oy);
+    ox = o.x();
+    oy = o.y();
+  }
+  EXPECT_NEAR(odom * s, truth, 1e-9);
+  // same direction as the true motion
+  EXPECT_NEAR(std::atan2(o.y() + 3.0, o.x() - 5.0), 0.3, 1e-12);
+  EXPECT_NEAR(o.Velocity(0.99), 1.0, 1e-15);
+  o.Reset();
+  o.Update(-1.0, 2.0);
+  EXPECT_EQ(o.x(), -1.0);
+  EXPECT_EQ(o.y(), 2.0);
+}
+
 int main(int argc, char** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();

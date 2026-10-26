@@ -135,9 +135,40 @@ def generate_cap() -> dict:
                     cw = np.array([_piecewise(k * dt, pw) for k in range(n)])
                     ov, ow = stepper.run(p, cv, cw, dt)
                     cases.append({"name": f"cap/{pname}/{cap:g}-{dec:g}/{prof}/dt{dt:g}", "dt": dt,
-                                  "params": {k: _encode(float(pvals[k])) for k in stepper.PARAM_NAMES + stepper.OPTIONAL_NAMES},
+                                  "params": {k: _encode(float(pvals[k])) for k in stepper.PARAM_NAMES + ("wheel_base_m", "wheel_acc_max", "wheel_dec_max")},
                                   "cmd_v": cv.tolist(), "cmd_w": cw.tolist(), "out_v": ov.tolist(), "out_w": ow.tolist()})
     return {"version": VERSION, "tolerance": TOLERANCE, "cases": cases}
+
+
+# Made-up values of the optional yaw-sag / v-gain terms. The second set drives the sag factor to its floor of 0.
+SAG_SETS = {
+    "sag": {"yaw_k0": 0.02, "yaw_kshort": 0.3, "yaw_klong": 0.25, "v_scale": 0.97, "odometry_scale": 0.99},
+    "sag_floor": {"yaw_k0": -0.05, "yaw_kshort": 0.9, "yaw_klong": 0.9, "v_scale": 1.03},
+}
+
+
+def generate_sag() -> dict:
+    """Vectors of the yaw-sag and v-gain terms on the axis path (the one the C++ model implements), in their own
+    file so that the main file stays the contract of the terms every parameter file has."""
+    cases = []
+    for pname in PARAM_SETS:
+        for sname, extra in SAG_SETS.items():
+            pvals = {**PARAM_SETS[pname], **extra}
+            p = stepper.vector(pvals)
+            for prof, (pv, pw) in _profiles().items():
+                for dt in DTS:
+                    n = int(round(DURATION_S / dt))
+                    cv = np.array([_piecewise(k * dt, pv) for k in range(n)])
+                    cw = np.array([_piecewise(k * dt, pw) for k in range(n)])
+                    ov, ow = stepper.run(p, cv, cw, dt)
+                    cases.append({"name": f"{sname}/{pname}/{prof}/dt{dt:g}", "dt": dt,
+                                  "params": {k: _encode(float(pvals[k])) for k in stepper.PARAM_NAMES + tuple(extra)},
+                                  "cmd_v": cv.tolist(), "cmd_w": cw.tolist(), "out_v": ov.tolist(), "out_w": ow.tolist()})
+    return {"version": VERSION, "tolerance": TOLERANCE, "cases": cases}
+
+
+def write_sag(path) -> None:
+    Path(path).write_text(json.dumps(generate_sag(), separators=(",", ":")) + "\n")
 
 
 def write_cap(path) -> None:

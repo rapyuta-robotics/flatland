@@ -21,10 +21,14 @@ At each physics step, with the step length `dt` of that step:
 1. **Command delay.** The model uses the command from `delay_s` ago. The delay is rounded to whole steps.
 2. **First-order lags** `tau_lin_s` and `tau_ang_s`, applied to the command, discretised exactly for the actual `dt`.
 3. **Rate limits.** The velocity moves toward the lagged command with limited acceleration (separate limits for speeding up and slowing down in the linear axis), limited jerk, and speed caps.
-4. **Yaw-rate scale** `yaw_scale`, applied to the output.
+4. **Output.** The linear output is `v_scale` times the shaped speed, and the yaw output is `yaw_scale` times the shaped yaw rate times the **yaw-sag factor** `f = max(0, 1 + yaw_k0 - yaw_kshort |dv_0.2| - yaw_klong |dv_0.6|)`. `dv_T` is the speed command of this step minus the speed command `T` s earlier, in m/s. The speed command is the undelayed command of the step, and `T` s ago is `floor(T / dt + 0.5)` steps back (10 and 30 steps at `dt` 0.02), zero before the start. The three sag terms and `v_scale` are optional: absent, they have no effect (0, 0, 0 and 1), and the step is bit for bit what it is without them.
 5. **Exact zero at rest.** An axis whose command is exactly 0 and whose speed is below 1e-3 is set to exactly 0. Without this, a lag tail never reaches 0, and software that tests for motion with `!= 0.0` sees a moving robot after every stop.
 
 The plugin sets one rigid-body motion on every body of the model, so weld joints carry no relative motion and add no drag. The densities of the model file are not changed.
+
+### Odometry scale
+
+The optional parameter `odometry_scale` (default 1) is `s` = true distance over odometry distance, as measured on a real robot whose odometry over- or under-reads. With `s` other than 1 the **published** odometry (`odom_pub`, and the `twist_pub` topic) is the ground-truth motion divided by `s`: the linear velocity, and the position, which is the sum of the divided displacements from the first position the plugin sees. The heading and the angular velocity are not scaled, so the odometry path has the true direction and `1/s` of its length. The ground truth (`ground_truth_pub`), the motion of the body and the tool's validation tracks stay true. The stepper in the tool does not use `odometry_scale`; it reads and keeps it in the file.
 
 ### Odometry twist changed
 
@@ -66,9 +70,9 @@ The plugin **refuses to load** with a clear error on a missing file, a bad schem
 
 ## Parameter files
 
-A file is YAML with `schema_version`, `name`, `calibrated_step_s`, the twelve `parameters` (`.inf` means unlimited) and an optional free-form `provenance` mapping. When present, the plugin logs the provenance at load and publishes it on a latched topic; it is never used to drive. A non-mapping `provenance` is refused. `fbm fit` writes a provenance block as an optional record. `identity` applies the command unchanged and keeps the rigid-body motion and the post-step odometry twist. `example` has made-up round values and shows the format.
+A file is YAML with `schema_version`, `name`, `calibrated_step_s`, the twelve `parameters` (`.inf` means unlimited), the optional `yaw_k0`, `yaw_kshort`, `yaw_klong` (sag terms; `yaw_kshort`, `yaw_klong` >= 0, `yaw_k0` of any sign), `v_scale` (> 0) and `odometry_scale` (> 0), and an optional free-form `provenance` mapping. When present, the plugin logs the provenance at load and publishes it on a latched topic; it is never used to drive. A non-mapping `provenance` is refused. `fbm fit` writes a provenance block as an optional record. `identity` applies the command unchanged and keeps the rigid-body motion and the post-step odometry twist. `example` has made-up round values and shows the format.
 
-Check files with `uv run fbm check-params params/*.yaml`. There are no defaults for the parameters of a robot: a file names every one of them.
+Check files with `uv run fbm check-params params/*.yaml`. There are no defaults for the twelve parameters of a robot: a file names every one of them. The five optional terms have no-effect defaults, so a file without them behaves exactly as it did before they existed (`test_sag.py` and the C++ `Sag.DefaultsChangeNothing` test this). Their cross-check vectors are `test_vectors/stepper_sag.json` (axis path; the Python stepper also applies the sag and the gain on the wheel-space and cap paths, which the plugin does not implement).
 
 ### Fit your own
 
