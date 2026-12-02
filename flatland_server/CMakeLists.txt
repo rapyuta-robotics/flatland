@@ -160,6 +160,9 @@ if(BUILD_TESTING)
   ament_add_ros_isolated_gtest(world_plugins_file_test test/world_plugins_file_test.cpp TIMEOUT 60)
   target_link_libraries(world_plugins_file_test flatland_lib ${rosgraph_msgs_TARGETS})
 
+  ament_add_ros_isolated_gtest(dynamic_fast_sim_test test/dynamic_fast_sim_test.cpp)
+  target_link_libraries(dynamic_fast_sim_test flatland_lib)
+
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
 

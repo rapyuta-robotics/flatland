@@ -56,7 +56,11 @@ namespace flatland_server
 {
 
 Timekeeper::Timekeeper(rclcpp::Node::SharedPtr node)
-: node_(node), time_(rclcpp::Time(0, 0)), max_step_size_(0), clock_topic_("/clock")
+: node_(node),
+  time_(rclcpp::Time(0, 0)),
+  max_step_size_(0),
+  max_step_size_user_(0),
+  clock_topic_("/clock")
 {
   clock_pub_ = node_->create_publisher<rosgraph_msgs::msg::Clock>(clock_topic_, 1);
 }
@@ -75,12 +79,20 @@ void Timekeeper::UpdateRosClock() const
   clock_pub_->publish(clock);
 }
 
-void Timekeeper::SetMaxStepSize(double step_size) { max_step_size_ = step_size; }
+void Timekeeper::SetMaxStepSize(double step_size)
+{
+  max_step_size_ = step_size;
+  max_step_size_user_ = step_size;
+}
 
 const rclcpp::Time & Timekeeper::GetSimTime() const { return time_; }
 
 double Timekeeper::GetStepSize() const { return max_step_size_; }
 
 double Timekeeper::GetMaxStepSize() const { return max_step_size_; }
+
+void Timekeeper::SlowTime(double step_size) { max_step_size_ = step_size; }
+
+void Timekeeper::FastTime() { max_step_size_ = max_step_size_user_; }
 
 }  // namespace flatland_server

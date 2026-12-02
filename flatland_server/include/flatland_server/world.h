@@ -91,6 +91,13 @@ public:
   int physics_velocity_iterations_;              ///< Box2D solver param
   MessageServer message_server;                  ///< in-process topics for plugins
 
+  std::map<std::string, bool> agents_in_slow_time_;  ///< agents that ask for the slow step size
+  double step_size_;                                 ///< step size while an agent is in slow time
+  bool use_dynamic_fast_sim_;                        ///< set by InitializeDynamicFastSim()
+  double max_lower_speed_dynamic_sim_;               ///< slow step size for one agent
+  double min_lower_speed_dynamic_sim_;               ///< slow step size above the threshold
+  int num_robots_threshold_dynamic_sim_;             ///< agent count for the mean step size
+
   /**
    * @brief Constructor for the world class. All data required for
    * initialization should be passed in here
@@ -187,6 +194,29 @@ public:
    * @brief set the paused state of the simulation to false
    */
   void Resume();
+
+  /**
+   * @brief add an agent to agents_in_slow_time_ and update step_size_. No
+   * effect before InitializeDynamicFastSim().
+   */
+  void SlowSimTime(const std::string & agent);
+
+  /**
+   * @brief remove an agent from agents_in_slow_time_
+   */
+  void FastSimTime(const std::string & agent);
+
+  /**
+   * @brief Enable the dynamic step size and set its values
+   */
+  void InitializeDynamicFastSim(
+    double max_lower_speed_dynamic_sim, double min_lower_speed_dynamic_sim,
+    int num_robots_threshold_dynamic_sim);
+
+  /**
+   * @brief returns true if an agent is in slow time
+   */
+  bool IsSimTimeSlow();
 
   /**
    * @brief toggle the paused state of the simulation
