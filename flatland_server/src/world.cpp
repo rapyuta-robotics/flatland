@@ -265,7 +265,7 @@ void World::LoadModel(
   RCLCPP_INFO(
     node_->get_logger(), "World: Loading model from path=\"%s\"", abs_path.string().c_str());
 
-  Model * m = Model::MakeModel(node_, physics_world_, &cfr_, abs_path.string(), ns, name);
+  Model * m = Model::MakeModel(node_, this, physics_world_, &cfr_, abs_path.string(), ns, name);
   m->TransformAll(pose);
 
   try {

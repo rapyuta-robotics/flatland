@@ -74,7 +74,7 @@ public:
   /**
    * @brief Get model
    */
-  Model * GetModel();
+  Model * GetModel() const;
 
   /**
    * @brief The method for the particular model plugin to override and provide

@@ -35,6 +35,7 @@
   <depend>flatland_box2d</depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cmake_ros</test_depend>
   <test_depend>ament_lint_auto</test_depend>
 
   <export>

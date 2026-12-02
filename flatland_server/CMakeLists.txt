@@ -152,6 +152,10 @@ if(BUILD_TESTING)
   ament_add_gtest(message_server_test test/message_server_test.cpp)
   target_link_libraries(message_server_test flatland_lib)
 
+  find_package(ament_cmake_ros REQUIRED)
+  ament_add_ros_isolated_gtest(world_access_test test/world_access_test.cpp)
+  target_link_libraries(world_access_test flatland_lib)
+
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
 

@@ -49,7 +49,7 @@
 namespace flatland_server
 {
 
-Model * ModelPlugin::GetModel() { return model_; }
+Model * ModelPlugin::GetModel() const { return model_; }
 
 void ModelPlugin::Initialize(
   rclcpp::Node::SharedPtr node, const std::string & type, const std::string & name, Model * model,

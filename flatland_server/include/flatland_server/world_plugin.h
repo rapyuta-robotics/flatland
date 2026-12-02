@@ -73,6 +73,11 @@ public:
   WorldPlugin() = default;
 
   /*
+   * @brief Get the world the plugin is attached to
+   */
+  World * GetWorld() const;
+
+  /*
    * @brief initialize the plugin
    * @param[in] node, the rclcpp node pointer
    * @param[in] world, the World the plugin is attached to

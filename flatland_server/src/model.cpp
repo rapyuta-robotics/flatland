@@ -48,6 +48,7 @@
 #include <flatland_server/exceptions.h>
 #include <flatland_server/geometry.h>
 #include <flatland_server/model.h>
+#include <flatland_server/world.h>
 
 namespace flatland_server
 {
@@ -61,6 +62,14 @@ Model::Model(
   plugins_reader_(node),
   viz_name_("models/m_" + name_)
 {
+}
+
+Model::Model(
+  std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
+  CollisionFilterRegistry * cfr, const std::string & ns, const std::string & name)
+: Model(node, physics_world, cfr, ns, name)
+{
+  world_ = world;
 }
 
 Model::~Model()
@@ -84,10 +93,18 @@ Model * Model::MakeModel(
   std::shared_ptr<rclcpp::Node> node, b2World * physics_world, CollisionFilterRegistry * cfr,
   const std::string & model_yaml_path, const std::string & ns, const std::string & name)
 {
+  return MakeModel(node, nullptr, physics_world, cfr, model_yaml_path, ns, name);
+}
+
+Model * Model::MakeModel(
+  std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
+  CollisionFilterRegistry * cfr, const std::string & model_yaml_path, const std::string & ns,
+  const std::string & name)
+{
   YamlReader reader(node, model_yaml_path);
   reader.SetErrorInfo("model " + Q(name));
 
-  Model * m = new Model(node, physics_world, cfr, ns, name);
+  Model * m = new Model(node, world, physics_world, cfr, ns, name);
 
   m->plugins_reader_ = reader.SubnodeOpt("plugins", YamlReader::LIST);
 
@@ -171,6 +188,10 @@ ModelBody * Model::GetBody(const std::string & name)
   }
   return nullptr;
 }
+
+World & Model::GetWorld() const { return *world_; }
+
+MessageServer & Model::GetMessageServer() const { return GetWorld().message_server; }
 
 Joint * Model::GetJoint(const std::string & name)
 {
