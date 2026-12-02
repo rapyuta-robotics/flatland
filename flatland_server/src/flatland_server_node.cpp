@@ -77,6 +77,10 @@ public:
   FlatlandServerNode() : Node("flatland_server")
   {
     declare_parameter<std::string>("world_path");
+    declare_parameter<std::string>("models_path");
+    declare_parameter<std::string>("world_plugins_path");
+    declare_parameter<int>("velocity_iterations");
+    declare_parameter<int>("position_iterations");
     declare_parameter<float>("update_rate");
     declare_parameter<float>("step_size");
     declare_parameter<bool>("show_viz");
@@ -88,6 +92,14 @@ public:
       rclcpp::shutdown();
       return;
     }
+    // Optional. With world_plugins_path, the properties and world plugins come
+    // from that file and the world file may appear after startup.
+    get_parameter("models_path", models_path_);
+    get_parameter("world_plugins_path", world_plugins_path_);
+    if (world_plugins_path_.empty() && !models_path_.empty()) {
+      RCLCPP_WARN(get_logger(), "models_path is ignored without world_plugins_path");
+      models_path_.clear();
+    }
     get_parameter_or<float>("update_rate", update_rate_, 200.0f);
     get_parameter_or<float>("step_size", step_size_, 1.0f / 200.0f);
     get_parameter_or<bool>("show_viz", show_viz_, false);
@@ -98,7 +110,8 @@ public:
   {
     // Create simulation manager object
     simulation_manager_ = std::make_shared<flatland_server::SimulationManager>(
-      shared_from_this(), world_path_, update_rate_, step_size_, show_viz_, viz_pub_rate_);
+      shared_from_this(), world_path_, models_path_, world_plugins_path_, update_rate_, step_size_,
+      show_viz_, viz_pub_rate_);
 
     RCLCPP_INFO(this->get_logger(), "Initialized");
     simulation_manager_->Main();
@@ -111,6 +124,8 @@ public:
 
 private:
   std::string world_path_;  // The file path to the world.yaml file
+  std::string models_path_;
+  std::string world_plugins_path_;
   float update_rate_;       // The physics update rate (Hz)
   float step_size_;
   bool show_viz_;

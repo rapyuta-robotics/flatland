@@ -52,6 +52,7 @@
 #include <flatland_server/yaml_reader.h>
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <boost/filesystem.hpp>
 #include <map>
 #include <rclcpp/rclcpp.hpp>
@@ -141,6 +142,7 @@ World * World::MakeWorld(std::shared_ptr<rclcpp::Node> node, const std::string &
   World * w = new World(node);
 
   w->world_yaml_dir_ = boost::filesystem::path(yaml_path).parent_path();
+  w->yaml_path_ = yaml_path;
   w->physics_velocity_iterations_ = v;
   w->physics_position_iterations_ = p;
 
@@ -168,8 +170,84 @@ World * World::MakeWorld(std::shared_ptr<rclcpp::Node> node, const std::string &
   return w;
 }
 
+World * World::MakeWorld(
+  std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path,
+  const std::string & models_path, const std::string & world_plugins_path)
+{
+  YamlReader world_settings_reader = YamlReader(node, world_plugins_path);
+  YamlReader prop_reader = world_settings_reader.Subnode("properties", YamlReader::MAP);
+  YamlReader world_plugin_reader = world_settings_reader.SubnodeOpt("plugins", YamlReader::LIST);
+
+  int v = prop_reader.Get<int>("velocity_iterations", 10);
+  int p = prop_reader.Get<int>("position_iterations", 10);
+  prop_reader.EnsureAccessedAllKeys();
+
+  // Node parameters, when set, override the file
+  if (node->has_parameter("velocity_iterations")) {
+    node->get_parameter("velocity_iterations", v);
+  }
+  if (node->has_parameter("position_iterations")) {
+    node->get_parameter("position_iterations", p);
+  }
+
+  World * w = new World(node);
+
+  w->world_yaml_dir_ = boost::filesystem::path(yaml_path).parent_path();
+  w->yaml_path_ = yaml_path;
+  w->models_path_ = models_path;
+  w->physics_velocity_iterations_ = v;
+  w->physics_position_iterations_ = p;
+
+  try {
+    w->LoadWorldPlugins(world_plugin_reader, w, world_settings_reader);
+    world_settings_reader.EnsureAccessedAllKeys();
+  } catch (const YAMLException & e) {
+    RCLCPP_FATAL(node->get_logger(), "World: Error loading from YAML");
+    delete w;
+    throw e;
+  } catch (const PluginException & e) {
+    RCLCPP_FATAL(node->get_logger(), "World: Error loading plugins");
+    delete w;
+    throw e;
+  } catch (const Exception & e) {
+    RCLCPP_FATAL(node->get_logger(), "World: Error loading world");
+    delete w;
+    throw e;
+  }
+  return w;
+}
+
+void World::LoadWorldEntities()
+{
+  try {
+    YamlReader map_info_reader = YamlReader(node_, yaml_path_);
+    YamlReader layers_reader = map_info_reader.Subnode("layers", YamlReader::LIST);
+    YamlReader models_reader = map_info_reader.SubnodeOpt("models", YamlReader::LIST);
+
+    LoadLayers(layers_reader);
+    LoadModels(models_reader);
+  } catch (const YAMLException & e) {
+    RCLCPP_WARN_SKIPFIRST_THROTTLE(
+      node_->get_logger(), *node_->get_clock(), 1000, "World: %s not loaded yet",
+      yaml_path_.c_str());
+    throw e;
+  } catch (const PluginException & e) {
+    RCLCPP_FATAL(node_->get_logger(), "World: Error loading plugins");
+    throw e;
+  } catch (const Exception & e) {
+    RCLCPP_FATAL(node_->get_logger(), "World: Error loading world");
+    throw e;
+  }
+}
+
 void World::LoadLayers(YamlReader & layers_reader)
 {
+  // A reload replaces the layers. As in the ROS 1 fork, the old layers are
+  // dropped from the lists only, not destroyed.
+  layers_name_map_.clear();
+  layers_.clear();
+  cfr_.ClearAllLayers();
+
   // loop through each layer and parse the data
   for (int i = 0; i < layers_reader.NodeSize(); i++) {
     YamlReader reader = layers_reader.Subnode(i, YamlReader::MAP);
@@ -222,6 +300,17 @@ void World::LoadLayers(YamlReader & layers_reader)
 void World::LoadModels(YamlReader & models_reader)
 {
   if (!models_reader.IsNodeNull()) {
+    // A reload replaces the models of the file. As in the ROS 1 fork, the old
+    // models are dropped from the list only, not destroyed.
+    for (int i = 0; i < models_reader.NodeSize(); i++) {
+      YamlReader reader = models_reader.Subnode(i, YamlReader::MAP);
+      std::string name = reader.Get<std::string>("name");
+      models_.erase(
+        std::remove_if(
+          models_.begin(), models_.end(), [&name](const Model * m) { return m->name_ == name; }),
+        models_.end());
+    }
+
     for (int i = 0; i < models_reader.NodeSize(); i++) {
       YamlReader reader = models_reader.Subnode(i, YamlReader::MAP);
 
@@ -230,6 +319,13 @@ void World::LoadModels(YamlReader & models_reader)
       Pose pose = reader.GetPose("pose", Pose(0, 0, 0));
       std::string path = reader.Get<std::string>("model");
       reader.EnsureAccessedAllKeys();
+
+      if (std::find_if(models_.begin(), models_.end(), [&name](const Model * m) {
+            return m->name_ == name;
+          }) != models_.end()) {
+        throw YAMLException("Model with name " + Q(name) + " already exists");
+      }
+
       LoadModel(path, ns, name, pose);
     }
   }
@@ -259,7 +355,11 @@ void World::LoadModel(
 
   boost::filesystem::path abs_path(model_yaml_path);
   if (model_yaml_path.front() != '/') {
-    abs_path = world_yaml_dir_ / abs_path;
+    if (models_path_.empty()) {
+      abs_path = world_yaml_dir_ / abs_path;
+    } else {
+      abs_path = boost::filesystem::path(models_path_) / abs_path;
+    }
   }
 
   RCLCPP_INFO(

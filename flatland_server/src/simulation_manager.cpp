@@ -47,6 +47,7 @@
 #include "flatland_server/simulation_manager.h"
 
 #include <flatland_server/debug_visualization.h>
+#include <flatland_server/exceptions.h>
 #include <flatland_server/layer.h>
 #include <flatland_server/model.h>
 #include <flatland_server/service_manager.h>
@@ -80,6 +81,16 @@ SimulationManager::SimulationManager(
     viz_pub_rate_);
 }
 
+SimulationManager::SimulationManager(
+  std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, std::string models_path,
+  std::string world_plugins_path, double update_rate, double step_size, bool show_viz,
+  double viz_pub_rate)
+: SimulationManager(node, world_yaml_file, update_rate, step_size, show_viz, viz_pub_rate)
+{
+  models_path_ = models_path;
+  world_plugins_path_ = world_plugins_path;
+}
+
 SimulationManager::~SimulationManager() { delete rate_; }
 
 void SimulationManager::setUpdateRate(double update_rate)
@@ -94,26 +105,57 @@ void SimulationManager::Main()
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Initializing...");
   run_simulator_ = true;
 
+  // With a world plugins file, the layers and models are loaded below
+  const bool deferred_world = !world_plugins_path_.empty();
+
   try {
-    world_ = World::MakeWorld(node_, world_yaml_file_);
+    if (deferred_world) {
+      world_ = World::MakeWorld(node_, world_yaml_file_, models_path_, world_plugins_path_);
+    } else {
+      world_ = World::MakeWorld(node_, world_yaml_file_);
+    }
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "World loaded");
   } catch (const std::exception & e) {
     RCLCPP_FATAL(rclcpp::get_logger("SimMan"), "%s", e.what());
     return;
   }
 
-  if (show_viz_) world_->DebugVisualize();
-
   int iterations = 0;
   double filtered_cycle_util = 0;
   double min_cycle_util = std::numeric_limits<double>::infinity();
   double max_cycle_util = 0;
   double viz_update_period = 1.0f / viz_pub_rate_;
-  ServiceManager service_manager(this, world_);
   Timekeeper timekeeper(node_);
 
   rclcpp::Clock wall_clock(RCL_STEADY_TIME);
   timekeeper.SetMaxStepSize(step_size_);
+
+  if (deferred_world) {
+    RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Waiting for map");
+    while (rclcpp::ok() && run_simulator_) {
+      try {
+        world_->LoadWorldEntities();
+        break;
+      } catch (const YAMLException & ex) {
+        if (std::string(ex.what()).find("File does not exist") == std::string::npos) {
+          throw;
+        }
+        RCLCPP_DEBUG_THROTTLE(
+          rclcpp::get_logger("SimMan"), wall_clock, 5000, "Tried to load world yaml file %s",
+          world_yaml_file_.c_str());
+      }
+
+      // the clock runs while the simulation waits
+      timekeeper.StepTime();
+      rate_->sleep();
+    }
+  }
+
+  if (show_viz_) world_->DebugVisualize();
+
+  // The services start only when the world has its layers and models
+  ServiceManager service_manager(this, world_);
+
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop started");
 
   while (rclcpp::ok() && run_simulator_) {

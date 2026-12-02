@@ -73,6 +73,8 @@ class World : public b2ContactListener
 {
 public:
   boost::filesystem::path world_yaml_dir_;  ///< directory containing world file
+  std::string yaml_path_;                   ///< path to the world file
+  std::string models_path_;                 ///< base directory of relative model paths, if set
   std::shared_ptr<rclcpp::Node> node_;
   b2World * physics_world_;  ///< Box2D physics world
   b2Vec2 gravity_;           ///< Box2D world gravity, always (0, 0)
@@ -205,6 +207,27 @@ public:
    * @return pointer to a new world
    */
   static World * MakeWorld(std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path);
+
+  /**
+   * @brief factory method for a world whose properties and world plugins are
+   * in a file of their own. Layers and models are not loaded: call
+   * LoadWorldEntities() for that. Throws YAMLException.
+   * @param[in] rclcpp::Node Current ROS node shared pointer
+   * @param[in] yaml_path Path to the world yaml file with layers and models
+   * @param[in] models_path Base directory of relative model paths
+   * @param[in] world_plugins_path Path to the yaml file with properties and
+   * world plugins
+   * @return pointer to a new world
+   */
+  static World * MakeWorld(
+    std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path,
+    const std::string & models_path, const std::string & world_plugins_path);
+
+  /**
+   * @brief Load, or load again, the layers and models of the world file.
+   * Throws YAMLException, also when the file does not exist yet.
+   */
+  void LoadWorldEntities();
 
   /**
    * @brief Publish debug visualizations for everything

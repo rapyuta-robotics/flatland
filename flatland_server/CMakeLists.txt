@@ -153,8 +153,12 @@ if(BUILD_TESTING)
   target_link_libraries(message_server_test flatland_lib)
 
   find_package(ament_cmake_ros REQUIRED)
+  find_package(rosgraph_msgs REQUIRED)
   ament_add_ros_isolated_gtest(world_access_test test/world_access_test.cpp)
   target_link_libraries(world_access_test flatland_lib)
+
+  ament_add_ros_isolated_gtest(world_plugins_file_test test/world_plugins_file_test.cpp TIMEOUT 60)
+  target_link_libraries(world_plugins_file_test flatland_lib ${rosgraph_msgs_TARGETS})
 
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
