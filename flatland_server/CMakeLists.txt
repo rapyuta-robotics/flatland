@@ -149,6 +149,9 @@ if(BUILD_TESTING)
 
   ament_add_gtest(${PROJECT_NAME}_null_test test/null.cpp)
   
+  ament_add_gtest(message_server_test test/message_server_test.cpp)
+  target_link_libraries(message_server_test flatland_lib)
+
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
 
