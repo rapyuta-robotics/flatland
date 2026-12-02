@@ -54,6 +54,7 @@
 #include <flatland_msgs/srv/delete_model.hpp>
 #include <flatland_msgs/srv/move_model.hpp>
 #include <flatland_msgs/srv/spawn_model.hpp>
+#include <rosgraph_msgs/msg/clock.hpp>
 #include <regex>
 #include <thread>
 
@@ -327,6 +328,40 @@ TEST_F(ServiceManagerTest, delete_nonexistent_model)
     "Flatland World: failed to delete model, model with name "
     "\"random_model\" does not exist",
     response->message.c_str());
+}
+
+/**
+ * The clock of the simulation starts at the wall time
+ */
+TEST_F(ServiceManagerTest, clock_starts_at_wall_time)
+{
+  world_yaml = this_file_dir / fs::path("load_world_tests/simple_test_A/world.yaml");
+
+  bool received = false;
+  rclcpp::Time first_stamp;
+  auto sub = client_node->create_subscription<rosgraph_msgs::msg::Clock>(
+    "/clock", 10, [&](const rosgraph_msgs::msg::Clock & msg) {
+      if (!received) {
+        first_stamp = rclcpp::Time(msg.clock, RCL_SYSTEM_TIME);
+        received = true;
+      }
+    });
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(client_node);
+
+  rclcpp::Clock system_clock(RCL_SYSTEM_TIME);
+  const rclcpp::Time before = system_clock.now();
+  StartSimulationThread();
+
+  auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (!received && std::chrono::steady_clock::now() < deadline) {
+    executor.spin_once(10ms);
+  }
+  ASSERT_TRUE(received);
+
+  // the simulation runs at real time here (1000 Hz, 1 ms steps)
+  EXPECT_GE(first_stamp, before);
+  EXPECT_LE(first_stamp, system_clock.now() + rclcpp::Duration(1s));
 }
 
 // Run all the tests that were declared with TEST()

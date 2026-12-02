@@ -188,7 +188,7 @@ if(BUILD_TESTING)
   target_link_libraries(dummy_model_plugin_test flatland_lib)
 
   ament_add_gtest(service_manager_test test/service_manager_test.cpp)
-  target_link_libraries(service_manager_test flatland_lib)
+  target_link_libraries(service_manager_test flatland_lib ${rosgraph_msgs_TARGETS})
 
   ament_add_gtest(debug_visualization_test test/debug_visualization_test.cpp)
   target_link_libraries(debug_visualization_test flatland_lib)
