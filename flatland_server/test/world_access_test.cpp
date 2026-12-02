@@ -77,6 +77,28 @@ TEST_F(WorldAccessTest, model_plugin_get_model_is_const)
   EXPECT_EQ(&const_plugin.GetModel()->GetWorld(), w.get());
 }
 
+// The parent transform is the body pose from the model file, not the world pose
+TEST_F(WorldAccessTest, body_parent_transform_is_pose_in_model)
+{
+  Model * turtlebot2 = w->models_[1];  // spawned at [3, 4.5, 3.14159]
+  ASSERT_EQ(turtlebot2->GetName(), "turtlebot2");
+
+  const Pose & base = turtlebot2->GetBody("base")->GetParentTransform();
+  EXPECT_DOUBLE_EQ(base.x, 0.0);
+  EXPECT_DOUBLE_EQ(base.y, 0.0);
+  EXPECT_DOUBLE_EQ(base.theta, 0.0);
+
+  const Pose & left_wheel = turtlebot2->GetBody("left_wheel")->GetParentTransform();
+  EXPECT_DOUBLE_EQ(left_wheel.x, -1.0);
+  EXPECT_DOUBLE_EQ(left_wheel.y, 0.0);
+
+  const Pose & tail = turtlebot2->GetBody("tail")->GetParentTransform();
+  EXPECT_DOUBLE_EQ(tail.theta, 0.52);
+
+  // the physics body is at the world pose
+  EXPECT_NEAR(turtlebot2->GetBody("base")->physics_body_->GetPosition().x, 3.0, 1e-5);
+}
+
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
