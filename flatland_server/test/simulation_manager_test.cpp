@@ -154,6 +154,31 @@ TEST_F(SimulationManagerTest, shutdown_while_waiting_for_world_file_returns)
   EXPECT_EQ(sim_man->world_, nullptr);
 }
 
+// A map or model that an existing world file names must exist: the server
+// stops instead of loading the world again and again.
+class MissingWorldEntityTest : public SimulationManagerTest,
+                               public ::testing::WithParamInterface<std::string>
+{
+};
+
+TEST_P(MissingWorldEntityTest, main_returns)
+{
+  std::ofstream(world_yaml.string()) << GetParam();
+  sim_man = std::make_unique<SimulationManager>(
+    node, world_yaml.string(), data_dir.string(), plugins_yaml.string(), 100, 0.01, false, 0);
+  StartCatching();
+
+  EXPECT_TRUE(WaitForMainToReturn(10s));
+  EXPECT_EQ(main_error, "");
+  EXPECT_EQ(sim_man->world_, nullptr);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+  WorldFile, MissingWorldEntityTest,
+  ::testing::Values(
+    "layers:\n  - name: \"2d\"\n    map: \"does_not_exist.yaml\"\n",
+    "layers:\n  - name: \"2d\"\nmodels:\n  - name: m\n    model: \"does_not_exist.yaml\"\n"));
+
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);

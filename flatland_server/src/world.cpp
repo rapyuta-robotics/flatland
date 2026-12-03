@@ -253,9 +253,7 @@ void World::LoadWorldEntities()
     LoadLayers(layers_reader);
     LoadModels(models_reader);
   } catch (const YAMLException & e) {
-    RCLCPP_WARN_SKIPFIRST_THROTTLE(
-      node_->get_logger(), *node_->get_clock(), 1000, "World: %s not loaded yet",
-      yaml_path_.c_str());
+    RCLCPP_ERROR(node_->get_logger(), "World: Error loading %s", yaml_path_.c_str());
     throw e;
   } catch (const PluginException & e) {
     RCLCPP_FATAL(node_->get_logger(), "World: Error loading plugins");

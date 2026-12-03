@@ -47,12 +47,12 @@
 #include "flatland_server/simulation_manager.h"
 
 #include <flatland_server/debug_visualization.h>
-#include <flatland_server/exceptions.h>
 #include <flatland_server/layer.h>
 #include <flatland_server/model.h>
 #include <flatland_server/service_manager.h>
 #include <flatland_server/world.h>
 
+#include <boost/filesystem.hpp>
 #include <cmath>
 #include <exception>
 #include <limits>
@@ -138,17 +138,22 @@ void SimulationManager::Main()
   if (deferred_world) {
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Waiting for map");
     while (running()) {
-      try {
-        world_->LoadWorldEntities();
-        break;
-      } catch (const YAMLException & ex) {
-        if (std::string(ex.what()).find("File does not exist") == std::string::npos) {
-          throw;
+      // Only a missing world file means "not there yet". A map or model the
+      // world file names must exist.
+      if (boost::filesystem::exists(world_yaml_file_)) {
+        try {
+          world_->LoadWorldEntities();
+          break;
+        } catch (const std::exception & e) {
+          RCLCPP_FATAL(rclcpp::get_logger("SimMan"), "%s", e.what());
+          delete world_;
+          world_ = nullptr;
+          return;
         }
-        RCLCPP_DEBUG_THROTTLE(
-          rclcpp::get_logger("SimMan"), wall_clock, 5000, "Tried to load world yaml file %s",
-          world_yaml_file_.c_str());
       }
+      RCLCPP_DEBUG_THROTTLE(
+        rclcpp::get_logger("SimMan"), wall_clock, 5000, "Waiting for world yaml file %s",
+        world_yaml_file_.c_str());
 
       // the clock runs while the simulation waits
       timekeeper.StepTime();
