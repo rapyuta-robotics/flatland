@@ -49,7 +49,7 @@ TEST_F(WorldAccessTest, model_returns_owning_world_and_its_message_server)
 TEST_F(WorldAccessTest, model_and_world_share_message_topics)
 {
   int received = 0;
-  w->message_server.subscribe<int>("t", [&received](const int & v) { received = v; });
+  auto sub = w->message_server.subscribe<int>("t", [&received](const int & v) { received = v; });
 
   w->models_[0]->GetMessageServer().advertise<int>("t").publish(7);
 
