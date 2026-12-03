@@ -136,6 +136,27 @@ TEST(MessageServerTest, callback_can_subscribe_to_same_topic)
   EXPECT_EQ(added_calls, 1);
 }
 
+// subscribe() compacts the list while publish() runs: publish() must use a copy
+TEST(MessageServerTest, callback_drops_and_adds_subscribers)
+{
+  MessageServer server;
+  auto pub = server.advertise<int>("t");
+  int b_calls = 0, c_calls = 0, d_calls = 0;
+  flatland_server::Subscriber<int> d;
+  auto b = server.subscribe<int>("t", [&b_calls](const int &) { b_calls++; });
+  auto a = server.subscribe<int>("t", [&](const int &) {
+    b = flatland_server::Subscriber<int>();
+    d = server.subscribe<int>("t", [&d_calls](const int &) { d_calls++; });
+  });
+  auto c = server.subscribe<int>("t", [&c_calls](const int &) { c_calls++; });
+
+  pub.publish(1);
+
+  EXPECT_EQ(b_calls, 1);
+  EXPECT_EQ(c_calls, 1);
+  EXPECT_EQ(d_calls, 0);
+}
+
 TEST(MessageServerTest, publisher_outlives_server)
 {
   flatland_server::Publisher<int> pub;
