@@ -161,12 +161,14 @@ public:
   const std::string & GetNameSpace() const;
 
   /**
-   * @return prepend the tf with namespace_
+   * @return prepend the tf with namespace_, no separator added: namespace
+   * "amr1/" and frame "odom" give "amr1/odom", as in the ROS 1 fork
    */
   std::string NameSpaceTF(const std::string & frame_id) const;
 
   /**
-   * @return prepend the topic with namespace/
+   * @return prepend the topic with namespace/, or with namespace if it
+   * already ends with '/'
    */
   std::string NameSpaceTopic(const std::string & topic) const;
 

@@ -119,10 +119,14 @@ void DiffDrive::OnInitialize(const YAML::Node & config)
 
   //append namespace to topics
   std::string ns = this->GetModel()->GetNameSpace();
-  twist_topic = ns + "/" + twist_topic;
-  odom_topic = ns + "/" + odom_topic;
-  ground_truth_topic = ns + "/" + ground_truth_topic;
-  twist_pub_topic = ns + "/" + twist_pub_topic;
+  // ROS 2 rejects "//" in a topic name; a namespace such as "amr1/" already ends with '/'
+  if (ns.empty() || ns.back() != '/') {
+    ns += "/";
+  }
+  twist_topic = ns + twist_topic;
+  odom_topic = ns + odom_topic;
+  ground_truth_topic = ns + ground_truth_topic;
+  twist_pub_topic = ns + twist_pub_topic;
   
 
   // publish and subscribe to topics
@@ -142,7 +146,7 @@ void DiffDrive::OnInitialize(const YAML::Node & config)
   }
 
   // init the values for the messages
-  ground_truth_msg_.header.frame_id = odom_frame_id;
+  ground_truth_msg_.header.frame_id = GetModel()->NameSpaceTF(odom_frame_id);
   ground_truth_msg_.child_frame_id = GetModel()->NameSpaceTF(body_->name_);
   ground_truth_msg_.twist.covariance.fill(0);
   ground_truth_msg_.pose.covariance.fill(0);
