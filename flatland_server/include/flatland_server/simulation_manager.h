@@ -71,6 +71,7 @@ public:
   std::string world_yaml_file_;  ///< path to the world file
   std::string models_path_;      ///< base directory of relative model paths
   std::string world_plugins_path_;  ///< path to the properties and world plugins file
+  bool start_clock_at_wall_time_ = false;  ///< start the simulation time at the wall time, not 0
 
   /**
    * @name  Simulation Manager constructor

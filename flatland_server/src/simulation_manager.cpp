@@ -126,8 +126,9 @@ void SimulationManager::Main()
   double max_cycle_util = 0;
   double viz_update_period = 1.0f / viz_pub_rate_;
   Timekeeper timekeeper(node_);
-  // simulation time starts at the wall time, not at zero
-  timekeeper.time_ = rclcpp::Clock(RCL_SYSTEM_TIME).now();
+  if (start_clock_at_wall_time_) {
+    timekeeper.time_ = rclcpp::Clock(RCL_SYSTEM_TIME).now();
+  }
 
   rclcpp::Clock wall_clock(RCL_STEADY_TIME);
   timekeeper.SetMaxStepSize(step_size_);

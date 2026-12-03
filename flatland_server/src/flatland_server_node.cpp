@@ -86,6 +86,7 @@ public:
     declare_parameter<float>("step_size");
     declare_parameter<bool>("show_viz");
     declare_parameter<float>("viz_pub_rate");
+    declare_parameter<bool>("start_clock_at_wall_time", false);
 
     // Load parameters
     if (!get_parameter("world_path", world_path_)) {
@@ -105,6 +106,7 @@ public:
     get_parameter_or<float>("step_size", step_size_, 1.0f / 200.0f);
     get_parameter_or<bool>("show_viz", show_viz_, false);
     get_parameter_or<float>("viz_pub_rate", viz_pub_rate_, 30.0f);
+    get_parameter("start_clock_at_wall_time", start_clock_at_wall_time_);
   }
 
   void Run()
@@ -113,6 +115,7 @@ public:
     simulation_manager_ = std::make_shared<flatland_server::SimulationManager>(
       shared_from_this(), world_path_, models_path_, world_plugins_path_, update_rate_, step_size_,
       show_viz_, viz_pub_rate_);
+    simulation_manager_->start_clock_at_wall_time_ = start_clock_at_wall_time_;
 
     RCLCPP_INFO(this->get_logger(), "Initialized");
     simulation_manager_->Main();
@@ -131,6 +134,7 @@ private:
   float step_size_;
   bool show_viz_;
   float viz_pub_rate_;
+  bool start_clock_at_wall_time_ = false;
   std::shared_ptr<flatland_server::SimulationManager> simulation_manager_;
 };
 
