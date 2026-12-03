@@ -53,6 +53,7 @@
 #include <memory>
 #include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <string>
 
 TEST(DiffDrivePluginTest, load_test)
 {
@@ -68,22 +69,45 @@ TEST(DiffDrivePluginTest, load_test)
   }
 }
 
-// A namespace with a trailing '/' (the ROS 1 fork convention) gives frames
-// "amr1/odom" and topics without "//"
-TEST(DiffDrivePluginTest, namespace_with_trailing_slash)
+struct DriveNames
+{
+  std::string topic, header, child;
+};
+
+DriveNames LoadDrive(const std::string & world_file)
 {
   auto node = rclcpp::Node::make_shared("test_diff_drive_namespace");
-  auto world_yaml = boost::filesystem::path(__FILE__).parent_path() / "diff_drive_tests/world.yaml";
+  auto world_yaml =
+    boost::filesystem::path(__FILE__).parent_path() / "diff_drive_tests" / world_file;
   std::unique_ptr<flatland_server::World> w(
     flatland_server::World::MakeWorld(node, world_yaml.string()));
-
-  ASSERT_EQ(w->plugin_manager_.model_plugins_.size(), 1UL);
+  EXPECT_EQ(w->plugin_manager_.model_plugins_.size(), 1UL);
   auto * drive =
-    dynamic_cast<flatland_plugins::DiffDrive *>(w->plugin_manager_.model_plugins_[0].get());
-  ASSERT_NE(drive, nullptr);
-  EXPECT_STREQ(drive->twist_sub_->get_topic_name(), "/amr1/cmd_vel");
-  EXPECT_EQ(drive->odom_msg_.header.frame_id, "amr1/odom");
-  EXPECT_EQ(drive->odom_msg_.child_frame_id, "amr1/base_link");
+    dynamic_cast<flatland_plugins::DiffDrive *>(w->plugin_manager_.model_plugins_.at(0).get());
+  if (drive == nullptr) {
+    ADD_FAILURE() << "not a DiffDrive";
+    return {};
+  }
+  return {
+    drive->twist_sub_->get_topic_name(), drive->odom_msg_.header.frame_id,
+    drive->odom_msg_.child_frame_id};
+}
+
+// A namespace ending in '/' must not produce "//" in topics.
+TEST(DiffDrivePluginTest, namespace_with_trailing_slash)
+{
+  auto n = LoadDrive("world.yaml");
+  EXPECT_EQ(n.topic, "/amr1/cmd_vel");
+  EXPECT_EQ(n.header, "amr1/odom");
+  EXPECT_EQ(n.child, "amr1/base_link");
+}
+
+TEST(DiffDrivePluginTest, namespace_without_trailing_slash)
+{
+  auto n = LoadDrive("world_plain_ns.yaml");
+  EXPECT_EQ(n.topic, "/robot1/cmd_vel");
+  EXPECT_EQ(n.header, "odom");
+  EXPECT_EQ(n.child, "robot1_base_link");
 }
 
 // Run all the tests that were declared with TEST()

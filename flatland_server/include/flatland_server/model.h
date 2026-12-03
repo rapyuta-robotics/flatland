@@ -161,8 +161,8 @@ public:
   const std::string & GetNameSpace() const;
 
   /**
-   * @return prepend the tf with namespace_, no separator added: namespace
-   * "amr1/" and frame "odom" give "amr1/odom", as in the ROS 1 fork
+   * @return tf prepended with namespace_:
+   * "amr1/" + "odom" -> "amr1/odom", "amr1" + "odom" -> "amr1_odom"
    */
   std::string NameSpaceTF(const std::string & frame_id) const;
 

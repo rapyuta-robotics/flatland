@@ -57,14 +57,16 @@
 TEST(TestSuite, testNameSpaceTF)
 {
   std::shared_ptr<rclcpp::Node> node = rclcpp::Node::make_shared("testNameSpaceTF_node");
-  flatland_server::Model has_ns(node, nullptr, nullptr, std::string("foo/"), std::string("has_ns"));
-  // namespace "foo/" onto tf "bar" => foo/bar (no separator added, as in the ROS 1 fork)
-  EXPECT_EQ(has_ns.NameSpaceTF("bar"), "foo/bar");
-  // namespace "foo/" onto tf "/bar" => bar
+  flatland_server::Model has_ns(node, nullptr, nullptr, std::string("foo"), std::string("has_ns"));
+  // namespace "foo" onto tf "bar" => foo_bar
+  EXPECT_EQ(has_ns.NameSpaceTF("bar"), "foo_bar");
+  // namespace "foo" onto tf "/bar" => bar
   EXPECT_EQ(has_ns.NameSpaceTF("/bar"), "bar");
 
-  flatland_server::Model plain_ns(node, nullptr, nullptr, std::string("foo"), std::string("p"));
-  EXPECT_EQ(plain_ns.NameSpaceTF("bar"), "foobar");
+  flatland_server::Model slash_ns(node, nullptr, nullptr, std::string("foo/"), std::string("s"));
+  // namespace "foo/" onto tf "bar" => foo/bar
+  EXPECT_EQ(slash_ns.NameSpaceTF("bar"), "foo/bar");
+  EXPECT_EQ(slash_ns.NameSpaceTF("/bar"), "bar");
 
   flatland_server::Model no_ns(node, nullptr, nullptr, std::string(""), std::string("no_ns"));
   // namespace "" onto tf "bar" => bar

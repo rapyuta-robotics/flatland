@@ -146,7 +146,9 @@ void DiffDrive::OnInitialize(const YAML::Node & config)
   }
 
   // init the values for the messages
-  ground_truth_msg_.header.frame_id = GetModel()->NameSpaceTF(odom_frame_id);
+  const std::string & model_ns = GetModel()->GetNameSpace();
+  ground_truth_msg_.header.frame_id = !model_ns.empty() && model_ns.back() == '/' ?
+    GetModel()->NameSpaceTF(odom_frame_id) : odom_frame_id;
   ground_truth_msg_.child_frame_id = GetModel()->NameSpaceTF(body_->name_);
   ground_truth_msg_.twist.covariance.fill(0);
   ground_truth_msg_.pose.covariance.fill(0);
