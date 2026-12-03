@@ -118,6 +118,13 @@ void World::Update(Timekeeper & timekeeper)
     timekeeper.FastTime();
   }
 
+  in_update_ = true;
+  struct ClearOnExit
+  {
+    bool & flag;
+    ~ClearOnExit() { flag = false; }
+  } clear_in_update{in_update_};
+
   if (!IsPaused()) {
     plugin_manager_.BeforePhysicsStep(timekeeper);
     physics_world_->Step(
@@ -232,6 +239,12 @@ World * World::MakeWorld(
 
 void World::LoadWorldEntities()
 {
+  // A reload deletes layers, models and their plugins, which the physics step
+  // and the plugin callbacks of Update() may be using
+  if (in_update_) {
+    throw Exception("World: LoadWorldEntities() must not be called from World::Update()");
+  }
+
   try {
     YamlReader map_info_reader = YamlReader(node_, yaml_path_);
     YamlReader layers_reader = map_info_reader.Subnode("layers", YamlReader::LIST);
@@ -255,8 +268,10 @@ void World::LoadWorldEntities()
 
 void World::LoadLayers(YamlReader & layers_reader)
 {
-  // A reload replaces the layers. As in the ROS 1 fork, the old layers are
-  // dropped from the lists only, not destroyed.
+  // A reload replaces the layers
+  for (Layer * layer : layers_) {
+    delete layer;
+  }
   layers_name_map_.clear();
   layers_.clear();
   cfr_.ClearAllLayers();
@@ -313,15 +328,15 @@ void World::LoadLayers(YamlReader & layers_reader)
 void World::LoadModels(YamlReader & models_reader)
 {
   if (!models_reader.IsNodeNull()) {
-    // A reload replaces the models of the file. As in the ROS 1 fork, the old
-    // models are dropped from the list only, not destroyed.
+    // A reload replaces the models of the file
     for (int i = 0; i < models_reader.NodeSize(); i++) {
       YamlReader reader = models_reader.Subnode(i, YamlReader::MAP);
       std::string name = reader.Get<std::string>("name");
-      models_.erase(
-        std::remove_if(
-          models_.begin(), models_.end(), [&name](const Model * m) { return m->name_ == name; }),
-        models_.end());
+      if (std::any_of(models_.begin(), models_.end(), [&name](const Model * m) {
+            return m->name_ == name;
+          })) {
+        DeleteModel(name);
+      }
     }
 
     for (int i = 0; i < models_reader.NodeSize(); i++) {

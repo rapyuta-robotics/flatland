@@ -97,6 +97,7 @@ public:
   double max_lower_speed_dynamic_sim_;               ///< slow step size for one agent
   double min_lower_speed_dynamic_sim_;               ///< slow step size above the threshold
   int num_robots_threshold_dynamic_sim_;             ///< agent count for the mean step size
+  bool in_update_ = false;                           ///< true while Update() runs
 
   /**
    * @brief Constructor for the world class. All data required for
@@ -255,7 +256,9 @@ public:
 
   /**
    * @brief Load, or load again, the layers and models of the world file.
-   * Throws YAMLException, also when the file does not exist yet.
+   * A reload deletes the old layers and the old models of the file with
+   * their plugins. Throws YAMLException, also when the file does not exist
+   * yet, and Exception when called from inside Update().
    */
   void LoadWorldEntities();
 
