@@ -162,6 +162,18 @@ TEST_F(WorldPluginsFileTest, node_parameters_override_solver_iterations)
   EXPECT_EQ(w->physics_position_iterations_, 2);
 }
 
+// flatland_server_node declares the parameters with 0, which means "use the file"
+TEST_F(WorldPluginsFileTest, zero_solver_iterations_parameters_keep_file_values)
+{
+  rclcpp::NodeOptions options;
+  options.parameter_overrides({{"velocity_iterations", 0}, {"position_iterations", 0}});
+  options.automatically_declare_parameters_from_overrides(true);
+  MakeWorld(options);
+
+  EXPECT_EQ(w->physics_velocity_iterations_, 3);
+  EXPECT_EQ(w->physics_position_iterations_, 4);
+}
+
 TEST_F(WorldPluginsFileTest, world_plugins_come_from_plugins_file)
 {
   WriteFile(

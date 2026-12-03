@@ -77,10 +77,11 @@ public:
   FlatlandServerNode() : Node("flatland_server")
   {
     declare_parameter<std::string>("world_path");
-    declare_parameter<std::string>("models_path");
-    declare_parameter<std::string>("world_plugins_path");
-    declare_parameter<int>("velocity_iterations");
-    declare_parameter<int>("position_iterations");
+    declare_parameter<std::string>("models_path", "");
+    declare_parameter<std::string>("world_plugins_path", "");
+    // 0: use the value of the world plugins file
+    declare_parameter<int>("velocity_iterations", 0);
+    declare_parameter<int>("position_iterations", 0);
     declare_parameter<float>("update_rate");
     declare_parameter<float>("step_size");
     declare_parameter<bool>("show_viz");

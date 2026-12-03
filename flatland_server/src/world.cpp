@@ -193,12 +193,14 @@ World * World::MakeWorld(
   int p = prop_reader.Get<int>("position_iterations", 10);
   prop_reader.EnsureAccessedAllKeys();
 
-  // Node parameters, when set, override the file
-  if (node->has_parameter("velocity_iterations")) {
-    node->get_parameter("velocity_iterations", v);
+  // Node parameters, when set and positive, override the file
+  int param = 0;
+  if (node->get_parameter("velocity_iterations", param) && param > 0) {
+    v = param;
   }
-  if (node->has_parameter("position_iterations")) {
-    node->get_parameter("position_iterations", p);
+  param = 0;
+  if (node->get_parameter("position_iterations", param) && param > 0) {
+    p = param;
   }
 
   World * w = new World(node);

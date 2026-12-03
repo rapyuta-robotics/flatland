@@ -163,6 +163,15 @@ if(BUILD_TESTING)
   ament_add_ros_isolated_gtest(dynamic_fast_sim_test test/dynamic_fast_sim_test.cpp)
   target_link_libraries(dynamic_fast_sim_test flatland_lib)
 
+  find_package(launch_testing_ament_cmake REQUIRED)
+  foreach(launch_file server.launch server.launch.py)
+    string(REPLACE "." "_" test_name ${launch_file})
+    add_launch_test(test/server_launch_test.py
+      TARGET ${test_name}_test
+      ARGS "launch_file:=${launch_file}"
+      TIMEOUT 90)
+  endforeach()
+
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
 
