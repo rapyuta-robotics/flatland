@@ -92,4 +92,21 @@ bool UpdateTimer::CheckUpdate(const flatland_server::Timekeeper & timekeeper)
 
   return false;
 }
+
+bool UpdateTimer::CheckUpdate(const double max_step_size, const rclcpp::Time & sim_time)
+{
+  if (std::fabs(period_.seconds()) < 1e-5) {
+    return true;
+  }
+
+  double step = max_step_size;
+  double fraction = std::fmod(sim_time.seconds() + (step / 2.0), period_.seconds());
+
+  if ((fraction >= 0.0) && (fraction < step)) {
+    last_update_time_ = sim_time;
+    return true;
+  }
+
+  return false;
+}
 };  // namespace flatland_plugins

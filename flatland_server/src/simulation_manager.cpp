@@ -52,9 +52,11 @@
 #include <flatland_server/service_manager.h>
 #include <flatland_server/world.h>
 
+#include <boost/filesystem.hpp>
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <string>
 
 namespace flatland_server
@@ -80,6 +82,16 @@ SimulationManager::SimulationManager(
     viz_pub_rate_);
 }
 
+SimulationManager::SimulationManager(
+  std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, std::string models_path,
+  std::string world_plugins_path, double update_rate, double step_size, bool show_viz,
+  double viz_pub_rate)
+: SimulationManager(node, world_yaml_file, update_rate, step_size, show_viz, viz_pub_rate)
+{
+  models_path_ = models_path;
+  world_plugins_path_ = world_plugins_path;
+}
+
 SimulationManager::~SimulationManager() { delete rate_; }
 
 void SimulationManager::setUpdateRate(double update_rate)
@@ -89,34 +101,92 @@ void SimulationManager::setUpdateRate(double update_rate)
   rate_ = new rclcpp::WallRate(update_rate_);
 }
 
-void SimulationManager::Main()
+bool SimulationManager::Main()
 {
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Initializing...");
   run_simulator_ = true;
 
+  const bool deferred_world = !world_plugins_path_.empty();
+  const auto context = node_->get_node_base_interface()->get_context();
+  auto running = [this, &context]() { return rclcpp::ok(context) && run_simulator_; };
+
   try {
-    world_ = World::MakeWorld(node_, world_yaml_file_);
+    if (deferred_world) {
+      world_ = World::MakeWorld(node_, world_yaml_file_, models_path_, world_plugins_path_);
+    } else {
+      world_ = World::MakeWorld(node_, world_yaml_file_);
+    }
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "World loaded");
   } catch (const std::exception & e) {
     RCLCPP_FATAL(rclcpp::get_logger("SimMan"), "%s", e.what());
-    return;
+    return false;
   }
-
-  if (show_viz_) world_->DebugVisualize();
 
   int iterations = 0;
   double filtered_cycle_util = 0;
   double min_cycle_util = std::numeric_limits<double>::infinity();
   double max_cycle_util = 0;
   double viz_update_period = 1.0f / viz_pub_rate_;
-  ServiceManager service_manager(this, world_);
   Timekeeper timekeeper(node_);
+  if (start_clock_at_wall_time_) {
+    timekeeper.time_ = rclcpp::Clock(RCL_SYSTEM_TIME).now();
+  }
 
   rclcpp::Clock wall_clock(RCL_STEADY_TIME);
   timekeeper.SetMaxStepSize(step_size_);
+
+  if (deferred_world) {
+    RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Waiting for map");
+    std::optional<rclcpp::Time> first_load_error;
+    rclcpp::Time next_load = wall_clock.now();
+    while (running()) {
+      // A world file that exists can name a map or model that is not written yet
+      if (wall_clock.now() >= next_load && boost::filesystem::exists(world_yaml_file_)) {
+        try {
+          world_->LoadWorldEntities();
+          break;
+        } catch (const std::exception & e) {
+          const rclcpp::Time now = wall_clock.now();
+          if (!first_load_error) {
+            first_load_error = now;
+          }
+          if ((now - *first_load_error).seconds() >= world_load_timeout_) {
+            RCLCPP_FATAL(
+              rclcpp::get_logger("SimMan"), "World file %s did not load in %.1f s: %s",
+              world_yaml_file_.c_str(), world_load_timeout_, e.what());
+            delete world_;
+            world_ = nullptr;
+            return false;
+          }
+          RCLCPP_WARN_THROTTLE(
+            rclcpp::get_logger("SimMan"), wall_clock, 2000, "Retrying world file %s: %s",
+            world_yaml_file_.c_str(), e.what());
+          next_load = now + rclcpp::Duration::from_seconds(0.5);
+        }
+      }
+      RCLCPP_DEBUG_THROTTLE(
+        rclcpp::get_logger("SimMan"), wall_clock, 5000, "Waiting for world yaml file %s",
+        world_yaml_file_.c_str());
+
+      timekeeper.StepTime();
+      rate_->sleep();
+    }
+    if (!running()) {
+      RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Shut down before the world file was loaded");
+      delete world_;
+      world_ = nullptr;
+      return true;
+    }
+  }
+
+  if (show_viz_) world_->DebugVisualize();
+
+  // Services need the loaded layers and models.
+  ServiceManager service_manager(this, world_);
+
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop started");
 
-  while (rclcpp::ok() && run_simulator_) {
+  while (running()) {
     // for updating visualization at a given rate
     // see flatland_plugins/update_timer.cpp for this formula
     double start_time = wall_clock.now().seconds();
@@ -156,6 +226,7 @@ void SimulationManager::Main()
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop ended");
 
   delete world_;
+  return true;
 }
 
 void SimulationManager::Shutdown()

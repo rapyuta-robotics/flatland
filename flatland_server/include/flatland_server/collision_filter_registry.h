@@ -118,6 +118,8 @@ public:
    */
   std::vector<std::string> GetAllLayers() const;
 
+  void ClearAllLayers();
+
   /**
    * @brief Get number of layers
    * @return number of layers

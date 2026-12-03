@@ -149,6 +149,36 @@ if(BUILD_TESTING)
 
   ament_add_gtest(${PROJECT_NAME}_null_test test/null.cpp)
   
+  ament_add_gtest(message_server_test test/message_server_test.cpp)
+  target_link_libraries(message_server_test flatland_lib)
+
+  find_package(ament_cmake_ros REQUIRED)
+  find_package(rosgraph_msgs REQUIRED)
+  ament_add_ros_isolated_gtest(world_access_test test/world_access_test.cpp)
+  target_link_libraries(world_access_test flatland_lib)
+
+  ament_add_ros_isolated_gtest(world_plugins_file_test test/world_plugins_file_test.cpp TIMEOUT 60)
+  target_link_libraries(world_plugins_file_test flatland_lib ${rosgraph_msgs_TARGETS})
+
+  ament_add_ros_isolated_gtest(dynamic_fast_sim_test test/dynamic_fast_sim_test.cpp)
+  target_link_libraries(dynamic_fast_sim_test flatland_lib)
+
+  ament_add_ros_isolated_gtest(world_reload_test test/world_reload_test.cpp TIMEOUT 60)
+  target_link_libraries(world_reload_test flatland_lib)
+
+  ament_add_ros_isolated_gtest(simulation_manager_test test/simulation_manager_test.cpp TIMEOUT 60)
+  target_link_libraries(simulation_manager_test flatland_lib ${rosgraph_msgs_TARGETS})
+
+  find_package(launch_testing_ament_cmake REQUIRED)
+  foreach(launch_file server.launch server.launch.py)
+    string(REPLACE "." "_" test_name ${launch_file})
+    add_launch_test(test/server_launch_test.py
+      TARGET ${test_name}_test
+      ARGS "launch_file:=${launch_file}"
+      TIMEOUT 90
+      RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py")
+  endforeach()
+
   ament_add_gtest(load_world_test test/load_world_test.cpp)
   target_link_libraries(load_world_test flatland_lib)
 

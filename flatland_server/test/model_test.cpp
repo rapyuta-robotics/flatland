@@ -63,6 +63,11 @@ TEST(TestSuite, testNameSpaceTF)
   // namespace "foo" onto tf "/bar" => bar
   EXPECT_EQ(has_ns.NameSpaceTF("/bar"), "bar");
 
+  flatland_server::Model slash_ns(node, nullptr, nullptr, std::string("foo/"), std::string("s"));
+  // namespace "foo/" onto tf "bar" => foo/bar
+  EXPECT_EQ(slash_ns.NameSpaceTF("bar"), "foo/bar");
+  EXPECT_EQ(slash_ns.NameSpaceTF("/bar"), "bar");
+
   flatland_server::Model no_ns(node, nullptr, nullptr, std::string(""), std::string("no_ns"));
   // namespace "" onto tf "bar" => bar
   EXPECT_EQ(no_ns.NameSpaceTF("bar"), "bar");
@@ -79,6 +84,9 @@ TEST(TestSuite, testNameSpaceTopic)
   EXPECT_EQ(has_ns.NameSpaceTopic("bar"), "foo/bar");
   // namespace "foo" onto tf "/bar" => bar
   EXPECT_EQ(has_ns.NameSpaceTopic("/bar"), "bar");
+
+  flatland_server::Model slash_ns(node, nullptr, nullptr, std::string("foo/"), std::string("s"));
+  EXPECT_EQ(slash_ns.NameSpaceTopic("bar"), "foo/bar");
 
   flatland_server::Model no_ns(node, nullptr, nullptr, std::string(""), std::string("no_ns"));
   // namespace "" onto tf "bar" => bar

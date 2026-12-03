@@ -77,10 +77,17 @@ public:
   FlatlandServerNode() : Node("flatland_server")
   {
     declare_parameter<std::string>("world_path");
+    declare_parameter<std::string>("models_path", "");
+    declare_parameter<std::string>("world_plugins_path", "");
+    // 0: use the value of the world plugins file
+    declare_parameter<int>("velocity_iterations", 0);
+    declare_parameter<int>("position_iterations", 0);
     declare_parameter<float>("update_rate");
     declare_parameter<float>("step_size");
     declare_parameter<bool>("show_viz");
     declare_parameter<float>("viz_pub_rate");
+    declare_parameter<bool>("start_clock_at_wall_time", false);
+    declare_parameter<double>("world_load_timeout", 10.0);
 
     // Load parameters
     if (!get_parameter("world_path", world_path_)) {
@@ -88,22 +95,35 @@ public:
       rclcpp::shutdown();
       return;
     }
+    // Optional: properties and world plugins from this file; the world file may appear later.
+    get_parameter("models_path", models_path_);
+    get_parameter("world_plugins_path", world_plugins_path_);
+    if (world_plugins_path_.empty() && !models_path_.empty()) {
+      RCLCPP_WARN(get_logger(), "models_path is ignored without world_plugins_path");
+      models_path_.clear();
+    }
     get_parameter_or<float>("update_rate", update_rate_, 200.0f);
     get_parameter_or<float>("step_size", step_size_, 1.0f / 200.0f);
     get_parameter_or<bool>("show_viz", show_viz_, false);
     get_parameter_or<float>("viz_pub_rate", viz_pub_rate_, 30.0f);
+    get_parameter("start_clock_at_wall_time", start_clock_at_wall_time_);
+    get_parameter("world_load_timeout", world_load_timeout_);
   }
 
-  void Run()
+  bool Run()
   {
     // Create simulation manager object
     simulation_manager_ = std::make_shared<flatland_server::SimulationManager>(
-      shared_from_this(), world_path_, update_rate_, step_size_, show_viz_, viz_pub_rate_);
+      shared_from_this(), world_path_, models_path_, world_plugins_path_, update_rate_, step_size_,
+      show_viz_, viz_pub_rate_);
+    simulation_manager_->start_clock_at_wall_time_ = start_clock_at_wall_time_;
+    simulation_manager_->world_load_timeout_ = world_load_timeout_;
 
     RCLCPP_INFO(this->get_logger(), "Initialized");
-    simulation_manager_->Main();
+    const bool ok = simulation_manager_->Main();
 
     RCLCPP_INFO(this->get_logger(), "Returned from simulation manager main2");
+    return ok;
   }
 
   // TODO: Allow updates to step size, update rate etc. with new ros2 dynamic
@@ -111,10 +131,14 @@ public:
 
 private:
   std::string world_path_;  // The file path to the world.yaml file
+  std::string models_path_;
+  std::string world_plugins_path_;
   float update_rate_;       // The physics update rate (Hz)
   float step_size_;
   bool show_viz_;
   float viz_pub_rate_;
+  bool start_clock_at_wall_time_ = false;
+  double world_load_timeout_ = 10.0;
   std::shared_ptr<flatland_server::SimulationManager> simulation_manager_;
 };
 
@@ -126,7 +150,7 @@ int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   auto flatland_server = std::make_shared<FlatlandServerNode>();
-  flatland_server->Run();
+  const bool ok = flatland_server->Run();
   rclcpp::shutdown();
-  return 0;
+  return ok ? 0 : 1;
 }

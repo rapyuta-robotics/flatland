@@ -51,6 +51,7 @@
 #include <flatland_server/collision_filter_registry.h>
 #include <flatland_server/interactive_marker_manager.h>
 #include <flatland_server/layer.h>
+#include <flatland_server/message_server.h>
 #include <flatland_server/model.h>
 #include <flatland_server/plugin_manager.h>
 #include <flatland_server/timekeeper.h>
@@ -72,6 +73,8 @@ class World : public b2ContactListener
 {
 public:
   boost::filesystem::path world_yaml_dir_;  ///< directory containing world file
+  std::string yaml_path_;
+  std::string models_path_;
   std::shared_ptr<rclcpp::Node> node_;
   b2World * physics_world_;  ///< Box2D physics world
   b2Vec2 gravity_;           ///< Box2D world gravity, always (0, 0)
@@ -86,6 +89,15 @@ public:
   InteractiveMarkerManager int_marker_manager_;  ///< for dynamically moving models from Rviz
   int physics_position_iterations_;              ///< Box2D solver param
   int physics_velocity_iterations_;              ///< Box2D solver param
+  MessageServer message_server;
+
+  std::map<std::string, bool> agents_in_slow_time_;
+  double step_size_;
+  bool use_dynamic_fast_sim_;
+  double max_lower_speed_dynamic_sim_;
+  double min_lower_speed_dynamic_sim_;
+  int num_robots_threshold_dynamic_sim_;
+  bool in_update_ = false;  ///< true while Update() runs
 
   /**
    * @brief Constructor for the world class. All data required for
@@ -184,6 +196,17 @@ public:
    */
   void Resume();
 
+  /** No effect before InitializeDynamicFastSim(). */
+  void SlowSimTime(const std::string & agent);
+
+  void FastSimTime(const std::string & agent);
+
+  void InitializeDynamicFastSim(
+    double max_lower_speed_dynamic_sim, double min_lower_speed_dynamic_sim,
+    int num_robots_threshold_dynamic_sim);
+
+  bool IsSimTimeSlow();
+
   /**
    * @brief toggle the paused state of the simulation
    */
@@ -203,6 +226,15 @@ public:
    * @return pointer to a new world
    */
   static World * MakeWorld(std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path);
+
+  /** Properties and world plugins only; LoadWorldEntities() loads layers and models. */
+  static World * MakeWorld(
+    std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path,
+    const std::string & models_path, const std::string & world_plugins_path);
+
+  /** (Re)loads layers and models, deleting the previous ones. Throws YAMLException if the
+   * file is missing, Exception if called from Update(). */
+  void LoadWorldEntities();
 
   /**
    * @brief Publish debug visualizations for everything

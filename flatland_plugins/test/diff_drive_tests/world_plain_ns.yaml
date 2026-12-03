@@ -1,0 +1,7 @@
+properties: {}
+layers:
+  - name: "layer_1"
+models:
+  - name: robot1
+    namespace: "robot1"
+    model: robot.model.yaml

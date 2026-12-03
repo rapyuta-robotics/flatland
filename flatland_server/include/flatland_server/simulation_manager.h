@@ -69,6 +69,10 @@ public:
   bool show_viz_;                ///< flag to determine if to show visualization
   double viz_pub_rate_;          ///< rate to publish visualization
   std::string world_yaml_file_;  ///< path to the world file
+  std::string models_path_;
+  std::string world_plugins_path_;
+  bool start_clock_at_wall_time_ = false;
+  double world_load_timeout_ = 10.0;  ///< seconds
 
   /**
    * @name  Simulation Manager constructor
@@ -83,12 +87,19 @@ public:
     std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, double update_rate,
     double step_size, bool show_viz, double viz_pub_rate);
 
+  /** Properties and world plugins from world_plugins_path; Main() waits for the world file. */
+  SimulationManager(
+    std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, std::string models_path,
+    std::string world_plugins_path, double update_rate, double step_size, bool show_viz,
+    double viz_pub_rate);
+
   ~SimulationManager();
 
   /**
    * This method contains the loop that runs the simulation
+   * @return false if the world failed to load
    */
-  void Main();
+  bool Main();
 
   /**
    * Kill the world

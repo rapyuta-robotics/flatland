@@ -230,6 +230,52 @@ TEST_F(UpdateTimerTest, rate_test_E)
   EXPECT_NEAR(actual_rate, expected_rate, 1);
 }
 
+TEST(UpdateTimerOverloadTest, keeps_rate_without_timekeeper)
+{
+  UpdateTimer timer;
+  timer.SetRate(10.0);
+  const double step = 0.01;
+  int updates = 0;
+  rclcpp::Time last_true(0, 0, RCL_ROS_TIME);
+
+  for (int64_t i = 0; i < 200; i++) {
+    rclcpp::Time t(i * 10000000LL, RCL_ROS_TIME);
+    if (timer.CheckUpdate(step, t)) {
+      updates++;
+      last_true = t;
+      EXPECT_EQ(timer.last_update_time_, t);
+    }
+  }
+
+  EXPECT_EQ(updates, 20);
+  EXPECT_EQ(timer.last_update_time_, last_true);
+}
+
+TEST(UpdateTimerOverloadTest, always_updates_when_no_rate_is_set)
+{
+  UpdateTimer timer;
+  EXPECT_TRUE(timer.CheckUpdate(0.01, rclcpp::Time(0, 0, RCL_ROS_TIME)));
+  EXPECT_TRUE(timer.CheckUpdate(0.01, rclcpp::Time(0, 123456789, RCL_ROS_TIME)));
+}
+
+TEST(UpdateTimerOverloadTest, matches_timekeeper_overload)
+{
+  auto node = rclcpp::Node::make_shared("test_update_timer_overload");
+  Timekeeper timekeeper(node);
+  timekeeper.SetMaxStepSize(1 / 333.0);
+  UpdateTimer with_timekeeper, without_timekeeper;
+  with_timekeeper.SetRate(41.56);
+  without_timekeeper.SetRate(41.56);
+
+  for (int i = 0; i < 2000; i++) {
+    EXPECT_EQ(
+      with_timekeeper.CheckUpdate(timekeeper),
+      without_timekeeper.CheckUpdate(timekeeper.GetMaxStepSize(), timekeeper.GetSimTime()))
+      << "step " << i;
+    timekeeper.StepTime();
+  }
+}
+
 // Run all the tests that were declared with TEST()
 int main(int argc, char ** argv)
 {

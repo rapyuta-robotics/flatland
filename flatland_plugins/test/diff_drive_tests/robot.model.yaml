@@ -1,0 +1,12 @@
+bodies:
+  - name: base_link
+    type: dynamic
+    footprints:
+      - type: circle
+        density: 1
+        radius: 0.1
+
+plugins:
+  - type: DiffDrive
+    name: drive
+    body: base_link

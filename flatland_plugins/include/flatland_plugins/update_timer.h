@@ -79,6 +79,9 @@ public:
    * update timers get the simulation as well as step size for calculation
    */
   bool CheckUpdate(const flatland_server::Timekeeper & timekeeper);
+
+  /** CheckUpdate() from a step size and time instead of a Timekeeper. */
+  bool CheckUpdate(const double max_step_size, const rclcpp::Time & sim_time);
 };
 }  // namespace flatland_plugins
 

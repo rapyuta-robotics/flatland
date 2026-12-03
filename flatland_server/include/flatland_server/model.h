@@ -50,6 +50,7 @@
 #include <flatland_server/collision_filter_registry.h>
 #include <flatland_server/entity.h>
 #include <flatland_server/joint.h>
+#include <flatland_server/message_server.h>
 #include <flatland_server/model_body.h>
 #include <flatland_server/yaml_reader.h>
 #include <yaml-cpp/yaml.h>
@@ -61,6 +62,7 @@ namespace flatland_server
 
 class ModelBody;
 class Joint;
+class World;
 
 /**
  * This class defines a Model. It can be used to repsent any object in the
@@ -86,6 +88,10 @@ public:
   Model(
     std::shared_ptr<rclcpp::Node> node, b2World * physics_world, CollisionFilterRegistry * cfr,
     const std::string & ns, const std::string & name);
+
+  Model(
+    std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
+    CollisionFilterRegistry * cfr, const std::string & ns, const std::string & name);
 
   /**
    * @brief Destructor for the layer class
@@ -124,6 +130,11 @@ public:
    */
   Joint * GetJoint(const std::string & name);
 
+  /** Only for a model made with a world (all models World loads). */
+  World & GetWorld() const;
+
+  MessageServer & GetMessageServer() const;
+
   /**
    * @return List of bodies the model has
    */
@@ -140,12 +151,14 @@ public:
   const std::string & GetNameSpace() const;
 
   /**
-   * @return prepend the tf with namespace_
+   * @return tf prepended with namespace_:
+   * "amr1/" + "odom" -> "amr1/odom", "amr1" + "odom" -> "amr1_odom"
    */
   std::string NameSpaceTF(const std::string & frame_id) const;
 
   /**
-   * @return prepend the topic with namespace/
+   * @return prepend the topic with namespace/, or with namespace if it
+   * already ends with '/'
    */
   std::string NameSpaceTopic(const std::string & topic) const;
 
@@ -199,6 +212,14 @@ public:
   static Model * MakeModel(
     std::shared_ptr<rclcpp::Node> node, b2World * physics_world, CollisionFilterRegistry * cfr,
     const std::string & model_yaml_path, const std::string & ns, const std::string & name);
+
+  static Model * MakeModel(
+    std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
+    CollisionFilterRegistry * cfr, const std::string & model_yaml_path, const std::string & ns,
+    const std::string & name);
+
+private:
+  World * world_ = nullptr;
 };
 }  // namespace flatland_server
 #endif  // FLATLAND_SERVER_MODEL_H

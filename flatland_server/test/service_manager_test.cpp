@@ -54,6 +54,7 @@
 #include <flatland_msgs/srv/delete_model.hpp>
 #include <flatland_msgs/srv/move_model.hpp>
 #include <flatland_msgs/srv/spawn_model.hpp>
+#include <std_srvs/srv/empty.hpp>
 #include <regex>
 #include <thread>
 
@@ -199,6 +200,32 @@ TEST_F(ServiceManagerTest, spawn_invalid_model)
          "'";
 }
 
+TEST_F(ServiceManagerTest, spawn_existing_name_is_an_error)
+{
+  world_yaml = this_file_dir / fs::path("load_world_tests/simple_test_A/world.yaml");
+  robot_yaml = this_file_dir / fs::path("load_world_tests/simple_test_A/person.model.yaml");
+
+  auto request = std::make_shared<flatland_msgs::srv::SpawnModel::Request>();
+  request->name = "turtlebot1";
+  request->yaml_path = robot_yaml.string();
+  request->pose.position.x = 50;
+
+  auto client = client_node->create_client<flatland_msgs::srv::SpawnModel>("spawn_model");
+
+  StartSimulationThread();
+
+  ASSERT_TRUE(client->wait_for_service(1s));
+
+  auto result = client->async_send_request(request);
+  ASSERT_EQ(
+    rclcpp::spin_until_future_complete(client_node, result, 5s), rclcpp::FutureReturnCode::SUCCESS);
+  auto response = result.get();
+  EXPECT_FALSE(response->success);
+  EXPECT_STREQ(
+    "Flatland YAML: Model with name \"turtlebot1\" already exists", response->message.c_str());
+  EXPECT_EQ(4UL, sim_man->world_->models_.size());
+}
+
 /**
  * Testing service for moving a valid model
  */
@@ -213,13 +240,20 @@ TEST_F(ServiceManagerTest, move_model)
   request->pose.theta = 0.77;
 
   auto client = client_node->create_client<flatland_msgs::srv::MoveModel>("move_model");
+  auto pause_client = client_node->create_client<std_srvs::srv::Empty>("pause");
 
   StartSimulationThread();
 
   ASSERT_TRUE(client->wait_for_service(1s));
+  ASSERT_TRUE(pause_client->wait_for_service(1s));
+
+  // Paused: a physics step between move and check made this test flaky.
+  auto paused = pause_client->async_send_request(std::make_shared<std_srvs::srv::Empty::Request>());
+  ASSERT_EQ(
+    rclcpp::spin_until_future_complete(client_node, paused, 5s), rclcpp::FutureReturnCode::SUCCESS);
 
   auto result = client->async_send_request(request);
-  if (rclcpp::spin_until_future_complete(client_node, result) !=
+  if (rclcpp::spin_until_future_complete(client_node, result, 5s) !=
     rclcpp::FutureReturnCode::SUCCESS)
   {
     FAIL();

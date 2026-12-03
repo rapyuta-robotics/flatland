@@ -67,6 +67,7 @@ public:
   b2Body * physics_body_;  ///< Box2D physics body
   Color color_;            ///< color, for visualization
   YAML::Node properties_;  ///< Properties document for plugins to use
+  Pose parent_transform_;  ///< pose at creation, in the model frame for a model body
 
   /**
    * @brief constructor for body, takes in all the required parameters
@@ -117,6 +118,8 @@ public:
    * @return Color of the body
    */
   const Color & GetColor() const;
+
+  const Pose & GetParentTransform() const;
 
   /**
    * @brief Set of the color of the body
