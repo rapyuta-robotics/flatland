@@ -54,6 +54,7 @@
 #include <flatland_msgs/srv/delete_model.hpp>
 #include <flatland_msgs/srv/move_model.hpp>
 #include <flatland_msgs/srv/spawn_model.hpp>
+#include <std_srvs/srv/empty.hpp>
 #include <regex>
 #include <thread>
 
@@ -213,13 +214,21 @@ TEST_F(ServiceManagerTest, move_model)
   request->pose.theta = 0.77;
 
   auto client = client_node->create_client<flatland_msgs::srv::MoveModel>("move_model");
+  auto pause_client = client_node->create_client<std_srvs::srv::Empty>("pause");
 
   StartSimulationThread();
 
   ASSERT_TRUE(client->wait_for_service(1s));
+  ASSERT_TRUE(pause_client->wait_for_service(1s));
+
+  // Paused, no physics step runs between the move and the check below. A step
+  // there moved the model on and made the test flaky.
+  auto paused = pause_client->async_send_request(std::make_shared<std_srvs::srv::Empty::Request>());
+  ASSERT_EQ(
+    rclcpp::spin_until_future_complete(client_node, paused, 5s), rclcpp::FutureReturnCode::SUCCESS);
 
   auto result = client->async_send_request(request);
-  if (rclcpp::spin_until_future_complete(client_node, result) !=
+  if (rclcpp::spin_until_future_complete(client_node, result, 5s) !=
     rclcpp::FutureReturnCode::SUCCESS)
   {
     FAIL();
