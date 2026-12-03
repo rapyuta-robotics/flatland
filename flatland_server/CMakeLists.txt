@@ -175,7 +175,8 @@ if(BUILD_TESTING)
     add_launch_test(test/server_launch_test.py
       TARGET ${test_name}_test
       ARGS "launch_file:=${launch_file}"
-      TIMEOUT 90)
+      TIMEOUT 90
+      RUNNER "${ament_cmake_ros_DIR}/run_test_isolated.py")
   endforeach()
 
   ament_add_gtest(load_world_test test/load_world_test.cpp)
