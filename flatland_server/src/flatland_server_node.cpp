@@ -87,6 +87,7 @@ public:
     declare_parameter<bool>("show_viz");
     declare_parameter<float>("viz_pub_rate");
     declare_parameter<bool>("start_clock_at_wall_time", false);
+    declare_parameter<double>("world_load_timeout", 10.0);
 
     // Load parameters
     if (!get_parameter("world_path", world_path_)) {
@@ -107,20 +108,23 @@ public:
     get_parameter_or<bool>("show_viz", show_viz_, false);
     get_parameter_or<float>("viz_pub_rate", viz_pub_rate_, 30.0f);
     get_parameter("start_clock_at_wall_time", start_clock_at_wall_time_);
+    get_parameter("world_load_timeout", world_load_timeout_);
   }
 
-  void Run()
+  bool Run()
   {
     // Create simulation manager object
     simulation_manager_ = std::make_shared<flatland_server::SimulationManager>(
       shared_from_this(), world_path_, models_path_, world_plugins_path_, update_rate_, step_size_,
       show_viz_, viz_pub_rate_);
     simulation_manager_->start_clock_at_wall_time_ = start_clock_at_wall_time_;
+    simulation_manager_->world_load_timeout_ = world_load_timeout_;
 
     RCLCPP_INFO(this->get_logger(), "Initialized");
-    simulation_manager_->Main();
+    const bool ok = simulation_manager_->Main();
 
     RCLCPP_INFO(this->get_logger(), "Returned from simulation manager main2");
+    return ok;
   }
 
   // TODO: Allow updates to step size, update rate etc. with new ros2 dynamic
@@ -135,6 +139,7 @@ private:
   bool show_viz_;
   float viz_pub_rate_;
   bool start_clock_at_wall_time_ = false;
+  double world_load_timeout_ = 10.0;
   std::shared_ptr<flatland_server::SimulationManager> simulation_manager_;
 };
 
@@ -146,7 +151,7 @@ int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   auto flatland_server = std::make_shared<FlatlandServerNode>();
-  flatland_server->Run();
+  const bool ok = flatland_server->Run();
   rclcpp::shutdown();
-  return 0;
+  return ok ? 0 : 1;
 }

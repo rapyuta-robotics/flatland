@@ -72,6 +72,7 @@ public:
   std::string models_path_;      ///< base directory of relative model paths
   std::string world_plugins_path_;  ///< path to the properties and world plugins file
   bool start_clock_at_wall_time_ = false;  ///< start the simulation time at the wall time, not 0
+  double world_load_timeout_ = 10.0;  ///< s to retry an existing world file that fails to load
 
   /**
    * @name  Simulation Manager constructor
@@ -104,8 +105,9 @@ public:
 
   /**
    * This method contains the loop that runs the simulation
+   * @return false if the world failed to load
    */
-  void Main();
+  bool Main();
 
   /**
    * Kill the world

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <boost/filesystem.hpp>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <string>
@@ -104,6 +105,35 @@ TEST_F(WorldReloadTest, reload_releases_node_references)
 
   EXPECT_LT(node.use_count(), loaded);
   EXPECT_EQ(node.use_count(), once);
+}
+
+// The simulation manager retries a world file that fails to load
+TEST_F(WorldReloadTest, failed_loads_leave_nothing_behind)
+{
+  std::unique_ptr<World> once(MakeWorld());
+  once->LoadWorldEntities();
+  const int bodies = once->physics_world_->GetBodyCount();
+  const int fixtures = FixtureCount(once->physics_world_);
+  const size_t plugins = once->plugin_manager_.model_plugins_.size();
+  const std::string good_world = [this]() {
+    std::ifstream in(world_yaml.string());
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  }();
+  once.reset();
+
+  std::unique_ptr<World> w(MakeWorld());
+  std::ofstream(world_yaml.string())
+    << good_world << "  - name: missing\n    model: \"does_not_exist.yaml\"\n";
+  for (int i = 0; i < 3; i++) {
+    EXPECT_THROW(w->LoadWorldEntities(), YAMLException);
+  }
+  std::ofstream(world_yaml.string()) << good_world;
+  w->LoadWorldEntities();
+
+  EXPECT_EQ(w->physics_world_->GetBodyCount(), bodies);
+  EXPECT_EQ(FixtureCount(w->physics_world_), fixtures);
+  EXPECT_EQ(w->plugin_manager_.model_plugins_.size(), plugins);
+  EXPECT_EQ(w->models_.size(), 1UL);
 }
 
 TEST_F(WorldReloadTest, reload_from_inside_update_is_refused)

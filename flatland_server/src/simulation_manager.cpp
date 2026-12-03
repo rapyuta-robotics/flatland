@@ -56,6 +56,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <optional>
 #include <string>
 
 namespace flatland_server
@@ -100,7 +101,7 @@ void SimulationManager::setUpdateRate(double update_rate)
   rate_ = new rclcpp::WallRate(update_rate_);
 }
 
-void SimulationManager::Main()
+bool SimulationManager::Main()
 {
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Initializing...");
   run_simulator_ = true;
@@ -119,7 +120,7 @@ void SimulationManager::Main()
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "World loaded");
   } catch (const std::exception & e) {
     RCLCPP_FATAL(rclcpp::get_logger("SimMan"), "%s", e.what());
-    return;
+    return false;
   }
 
   int iterations = 0;
@@ -137,18 +138,31 @@ void SimulationManager::Main()
 
   if (deferred_world) {
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Waiting for map");
+    std::optional<rclcpp::Time> first_load_error;
+    rclcpp::Time next_load = wall_clock.now();
     while (running()) {
-      // Only a missing world file means "not there yet". A map or model the
-      // world file names must exist.
-      if (boost::filesystem::exists(world_yaml_file_)) {
+      // A world file that exists can name a map or model that is not written yet
+      if (wall_clock.now() >= next_load && boost::filesystem::exists(world_yaml_file_)) {
         try {
           world_->LoadWorldEntities();
           break;
         } catch (const std::exception & e) {
-          RCLCPP_FATAL(rclcpp::get_logger("SimMan"), "%s", e.what());
-          delete world_;
-          world_ = nullptr;
-          return;
+          const rclcpp::Time now = wall_clock.now();
+          if (!first_load_error) {
+            first_load_error = now;
+          }
+          if ((now - *first_load_error).seconds() >= world_load_timeout_) {
+            RCLCPP_FATAL(
+              rclcpp::get_logger("SimMan"), "World file %s did not load in %.1f s: %s",
+              world_yaml_file_.c_str(), world_load_timeout_, e.what());
+            delete world_;
+            world_ = nullptr;
+            return false;
+          }
+          RCLCPP_WARN_THROTTLE(
+            rclcpp::get_logger("SimMan"), wall_clock, 2000, "Retrying world file %s: %s",
+            world_yaml_file_.c_str(), e.what());
+          next_load = now + rclcpp::Duration::from_seconds(0.5);
         }
       }
       RCLCPP_DEBUG_THROTTLE(
@@ -163,7 +177,7 @@ void SimulationManager::Main()
       RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Shut down before the world file was loaded");
       delete world_;
       world_ = nullptr;
-      return;
+      return true;
     }
   }
 
@@ -214,6 +228,7 @@ void SimulationManager::Main()
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop ended");
 
   delete world_;
+  return true;
 }
 
 void SimulationManager::Shutdown()

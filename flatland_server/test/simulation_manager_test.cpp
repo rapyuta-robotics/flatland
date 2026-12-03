@@ -1,3 +1,4 @@
+#include <flatland_msgs/srv/spawn_model.hpp>
 #include <flatland_server/simulation_manager.h>
 #include <gtest/gtest.h>
 
@@ -45,7 +46,7 @@ protected:
   {
     sim_thread = std::thread([this]() {
       try {
-        sim_man->Main();
+        main_result = sim_man->Main();
       } catch (const std::exception & e) {
         main_error = e.what();
       }
@@ -85,6 +86,7 @@ protected:
 
   fs::path data_dir, tmp_dir, plugins_yaml, world_yaml;
   std::atomic<bool> main_returned{false};
+  std::atomic<bool> main_result{true};
   std::string main_error;
   rclcpp::Node::SharedPtr node, client_node;
   rclcpp::executors::SingleThreadedExecutor executor;
@@ -154,21 +156,41 @@ TEST_F(SimulationManagerTest, shutdown_while_waiting_for_world_file_returns)
   EXPECT_EQ(sim_man->world_, nullptr);
 }
 
-// A map or model that an existing world file names must exist: the server
-// stops instead of loading the world again and again.
+TEST_F(SimulationManagerTest, map_written_after_world_file_loads)
+{
+  std::ofstream(world_yaml.string()) << "layers:\n  - name: \"2d\"\n    map: \"map.yaml\"\n";
+  sim_man = std::make_unique<SimulationManager>(
+    node, world_yaml.string(), data_dir.string(), plugins_yaml.string(), 100, 0.01, false, 0);
+  auto client = client_node->create_client<flatland_msgs::srv::SpawnModel>("spawn_model");
+  StartCatching();
+
+  std::this_thread::sleep_for(1500ms);
+  ASSERT_FALSE(main_returned);
+  fs::copy_file(data_dir / "map.png", tmp_dir / "map.png");
+  fs::copy_file(data_dir / "map.yaml", tmp_dir / "map.yaml");
+
+  EXPECT_TRUE(client->wait_for_service(10s));
+  EXPECT_FALSE(main_returned);
+}
+
+// A map or model that never appears ends the server with an error
 class MissingWorldEntityTest : public SimulationManagerTest,
                                public ::testing::WithParamInterface<std::string>
 {
 };
 
-TEST_P(MissingWorldEntityTest, main_returns)
+TEST_P(MissingWorldEntityTest, main_fails_after_timeout)
 {
   std::ofstream(world_yaml.string()) << GetParam();
   sim_man = std::make_unique<SimulationManager>(
     node, world_yaml.string(), data_dir.string(), plugins_yaml.string(), 100, 0.01, false, 0);
+  sim_man->world_load_timeout_ = 1.0;
+  const auto start = std::chrono::steady_clock::now();
   StartCatching();
 
-  EXPECT_TRUE(WaitForMainToReturn(10s));
+  ASSERT_TRUE(WaitForMainToReturn(10s));
+  EXPECT_GE(std::chrono::steady_clock::now() - start, 1s);
+  EXPECT_FALSE(main_result);
   EXPECT_EQ(main_error, "");
   EXPECT_EQ(sim_man->world_, nullptr);
 }
