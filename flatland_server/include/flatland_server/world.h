@@ -73,8 +73,8 @@ class World : public b2ContactListener
 {
 public:
   boost::filesystem::path world_yaml_dir_;  ///< directory containing world file
-  std::string yaml_path_;                   ///< path to the world file
-  std::string models_path_;                 ///< base directory of relative model paths, if set
+  std::string yaml_path_;
+  std::string models_path_;
   std::shared_ptr<rclcpp::Node> node_;
   b2World * physics_world_;  ///< Box2D physics world
   b2Vec2 gravity_;           ///< Box2D world gravity, always (0, 0)
@@ -89,15 +89,15 @@ public:
   InteractiveMarkerManager int_marker_manager_;  ///< for dynamically moving models from Rviz
   int physics_position_iterations_;              ///< Box2D solver param
   int physics_velocity_iterations_;              ///< Box2D solver param
-  MessageServer message_server;                  ///< in-process topics for plugins
+  MessageServer message_server;
 
-  std::map<std::string, bool> agents_in_slow_time_;  ///< agents that ask for the slow step size
-  double step_size_;                                 ///< step size while an agent is in slow time
-  bool use_dynamic_fast_sim_;                        ///< set by InitializeDynamicFastSim()
-  double max_lower_speed_dynamic_sim_;               ///< slow step size for one agent
-  double min_lower_speed_dynamic_sim_;               ///< slow step size above the threshold
-  int num_robots_threshold_dynamic_sim_;             ///< agent count for the mean step size
-  bool in_update_ = false;                           ///< true while Update() runs
+  std::map<std::string, bool> agents_in_slow_time_;
+  double step_size_;
+  bool use_dynamic_fast_sim_;
+  double max_lower_speed_dynamic_sim_;
+  double min_lower_speed_dynamic_sim_;
+  int num_robots_threshold_dynamic_sim_;
+  bool in_update_ = false;  ///< true while Update() runs
 
   /**
    * @brief Constructor for the world class. All data required for
@@ -196,27 +196,15 @@ public:
    */
   void Resume();
 
-  /**
-   * @brief add an agent to agents_in_slow_time_ and update step_size_. No
-   * effect before InitializeDynamicFastSim().
-   */
+  /** No effect before InitializeDynamicFastSim(). */
   void SlowSimTime(const std::string & agent);
 
-  /**
-   * @brief remove an agent from agents_in_slow_time_
-   */
   void FastSimTime(const std::string & agent);
 
-  /**
-   * @brief Enable the dynamic step size and set its values
-   */
   void InitializeDynamicFastSim(
     double max_lower_speed_dynamic_sim, double min_lower_speed_dynamic_sim,
     int num_robots_threshold_dynamic_sim);
 
-  /**
-   * @brief returns true if an agent is in slow time
-   */
   bool IsSimTimeSlow();
 
   /**
@@ -239,27 +227,13 @@ public:
    */
   static World * MakeWorld(std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path);
 
-  /**
-   * @brief factory method for a world whose properties and world plugins are
-   * in a file of their own. Layers and models are not loaded: call
-   * LoadWorldEntities() for that. Throws YAMLException.
-   * @param[in] rclcpp::Node Current ROS node shared pointer
-   * @param[in] yaml_path Path to the world yaml file with layers and models
-   * @param[in] models_path Base directory of relative model paths
-   * @param[in] world_plugins_path Path to the yaml file with properties and
-   * world plugins
-   * @return pointer to a new world
-   */
+  /** Properties and world plugins only; LoadWorldEntities() loads layers and models. */
   static World * MakeWorld(
     std::shared_ptr<rclcpp::Node> node, const std::string & yaml_path,
     const std::string & models_path, const std::string & world_plugins_path);
 
-  /**
-   * @brief Load, or load again, the layers and models of the world file.
-   * A reload deletes the old layers and the old models of the file with
-   * their plugins. Throws YAMLException, also when the file does not exist
-   * yet, and Exception when called from inside Update().
-   */
+  /** (Re)loads layers and models, deleting the previous ones. Throws YAMLException if the
+   * file is missing, Exception if called from Update(). */
   void LoadWorldEntities();
 
   /**

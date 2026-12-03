@@ -200,10 +200,6 @@ TEST_F(ServiceManagerTest, spawn_invalid_model)
          "'";
 }
 
-/**
- * Spawning a model with the name of an existing model fails and leaves the
- * existing model where it is
- */
 TEST_F(ServiceManagerTest, spawn_existing_name_is_an_error)
 {
   world_yaml = this_file_dir / fs::path("load_world_tests/simple_test_A/world.yaml");
@@ -251,8 +247,7 @@ TEST_F(ServiceManagerTest, move_model)
   ASSERT_TRUE(client->wait_for_service(1s));
   ASSERT_TRUE(pause_client->wait_for_service(1s));
 
-  // Paused, no physics step runs between the move and the check below. A step
-  // there moved the model on and made the test flaky.
+  // Paused: a physics step between move and check made this test flaky.
   auto paused = pause_client->async_send_request(std::make_shared<std_srvs::srv::Empty::Request>());
   ASSERT_EQ(
     rclcpp::spin_until_future_complete(client_node, paused, 5s), rclcpp::FutureReturnCode::SUCCESS);

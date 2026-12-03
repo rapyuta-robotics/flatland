@@ -80,11 +80,7 @@ public:
    */
   bool CheckUpdate(const flatland_server::Timekeeper & timekeeper);
 
-  /**
-   * Same check without a Timekeeper object
-   * @param[in] max_step_size Step size of the simulation in seconds
-   * @param[in] sim_time Current simulation time
-   */
+  /** CheckUpdate() from a step size and time instead of a Timekeeper. */
   bool CheckUpdate(const double max_step_size, const rclcpp::Time & sim_time);
 };
 }  // namespace flatland_plugins

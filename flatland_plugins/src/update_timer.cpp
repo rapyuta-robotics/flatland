@@ -99,7 +99,6 @@ bool UpdateTimer::CheckUpdate(const double max_step_size, const rclcpp::Time & s
     return true;
   }
 
-  // Same method as CheckUpdate(const Timekeeper &)
   double step = max_step_size;
   double fraction = std::fmod(sim_time.seconds() + (step / 2.0), period_.seconds());
 

@@ -239,8 +239,7 @@ World * World::MakeWorld(
 
 void World::LoadWorldEntities()
 {
-  // A reload deletes layers, models and their plugins, which the physics step
-  // and the plugin callbacks of Update() may be using
+  // Reload deletes objects that Update() may still be using.
   if (in_update_) {
     throw Exception("World: LoadWorldEntities() must not be called from World::Update()");
   }
@@ -266,7 +265,6 @@ void World::LoadWorldEntities()
 
 void World::LoadLayers(YamlReader & layers_reader)
 {
-  // A reload replaces the layers
   for (Layer * layer : layers_) {
     delete layer;
   }
@@ -326,7 +324,6 @@ void World::LoadLayers(YamlReader & layers_reader)
 void World::LoadModels(YamlReader & models_reader)
 {
   if (!models_reader.IsNodeNull()) {
-    // A reload replaces the models of the file
     for (int i = 0; i < models_reader.NodeSize(); i++) {
       YamlReader reader = models_reader.Subnode(i, YamlReader::MAP);
       std::string name = reader.Get<std::string>("name");

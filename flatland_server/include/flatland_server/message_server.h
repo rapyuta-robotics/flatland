@@ -22,7 +22,7 @@ public:
   explicit MessageTopicBase(std::type_index type) : type_(type) {}
   virtual ~MessageTopicBase() = default;
 
-  const std::type_index type_;  ///< message type of the topic
+  const std::type_index type_;
 };
 
 template <class T>
@@ -35,10 +35,7 @@ public:
   std::vector<std::weak_ptr<const Callback>> subscribers_;
 };
 
-/**
- * Handle of a subscription. The subscription ends when the handle and all its
- * copies are destroyed, so keep it as long as the callback may run.
- */
+/** Subscription ends when the last copy is destroyed. */
 template <class T>
 class Subscriber
 {
@@ -69,10 +66,7 @@ private:
   std::shared_ptr<MessageTopic<T>> topic_;
 };
 
-/**
- * In-process topics for plugins of one world. Callbacks run synchronously in
- * the thread that calls publish(). Not thread safe.
- */
+/** In-process topics. Callbacks run synchronously in publish(); not thread safe. */
 class MessageServer
 {
 private:

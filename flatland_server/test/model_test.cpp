@@ -85,7 +85,6 @@ TEST(TestSuite, testNameSpaceTopic)
   // namespace "foo" onto tf "/bar" => bar
   EXPECT_EQ(has_ns.NameSpaceTopic("/bar"), "bar");
 
-  // a namespace that ends with '/' gets no second '/'
   flatland_server::Model slash_ns(node, nullptr, nullptr, std::string("foo/"), std::string("s"));
   EXPECT_EQ(slash_ns.NameSpaceTopic("bar"), "foo/bar");
 

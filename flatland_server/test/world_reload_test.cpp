@@ -14,9 +14,7 @@
 namespace fs = boost::filesystem;
 using namespace flatland_server;
 
-// World::LoadWorldEntities() runs again on every map update in Sootballs. A
-// reload must delete what it replaces: before this test, every reload left
-// the old layer and model bodies in Box2D and the old model plugins loaded.
+// A reload must free the old layer and model bodies and the old model plugins.
 class WorldReloadTest : public ::testing::Test
 {
 protected:
@@ -30,7 +28,6 @@ protected:
     plugins_yaml = tmp_dir / "world_plugins.yaml";
     world_yaml = tmp_dir / "map.world.yaml";
     std::ofstream(plugins_yaml.string()) << "properties: {}\n";
-    // one map layer and one model with a DummyModelPlugin
     std::ofstream(world_yaml.string())
       << "layers:\n  - name: \"2d\"\n    map: \"" << (data_dir / "map.yaml").string() << "\"\n"
       << "models:\n  - name: turtlebot1\n    model: \"turtlebot.model.yaml\"\n";
@@ -83,7 +80,6 @@ TEST_F(WorldReloadTest, reload_keeps_bodies_fixtures_and_plugins_constant)
 
   ASSERT_EQ(w->models_.size(), 2UL);
   EXPECT_NE(std::find(w->models_.begin(), w->models_.end(), spawned), w->models_.end());
-  // every plugin belongs to a model of the world
   for (const auto & p : w->plugin_manager_.model_plugins_) {
     EXPECT_NE(std::find(w->models_.begin(), w->models_.end(), p->GetModel()), w->models_.end());
   }
@@ -91,8 +87,7 @@ TEST_F(WorldReloadTest, reload_keeps_bodies_fixtures_and_plugins_constant)
 
 TEST_F(WorldReloadTest, reload_releases_node_references)
 {
-  // the first world also makes the DebugVisualization singleton, which keeps
-  // the node; compare against a world that was loaded once
+  // DebugVisualization is a singleton that holds the node; compare against a once-loaded world.
   std::unique_ptr<World> w(MakeWorld());
   w->LoadWorldEntities();
   w.reset();
@@ -107,7 +102,7 @@ TEST_F(WorldReloadTest, reload_releases_node_references)
   EXPECT_EQ(node.use_count(), once);
 }
 
-// The simulation manager retries a world file that fails to load
+// SimulationManager retries failed loads; they must not leave bodies or plugins.
 TEST_F(WorldReloadTest, failed_loads_leave_nothing_behind)
 {
   std::unique_ptr<World> once(MakeWorld());

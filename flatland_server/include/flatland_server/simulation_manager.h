@@ -69,10 +69,10 @@ public:
   bool show_viz_;                ///< flag to determine if to show visualization
   double viz_pub_rate_;          ///< rate to publish visualization
   std::string world_yaml_file_;  ///< path to the world file
-  std::string models_path_;      ///< base directory of relative model paths
-  std::string world_plugins_path_;  ///< path to the properties and world plugins file
-  bool start_clock_at_wall_time_ = false;  ///< start the simulation time at the wall time, not 0
-  double world_load_timeout_ = 10.0;  ///< s to retry an existing world file that fails to load
+  std::string models_path_;
+  std::string world_plugins_path_;
+  bool start_clock_at_wall_time_ = false;
+  double world_load_timeout_ = 10.0;  ///< seconds
 
   /**
    * @name  Simulation Manager constructor
@@ -87,15 +87,7 @@ public:
     std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, double update_rate,
     double step_size, bool show_viz, double viz_pub_rate);
 
-  /**
-   * @name  Simulation Manager constructor for a world whose properties and
-   * world plugins are in a file of their own. Main() then waits until the
-   * world file exists before it loads the layers and models.
-   * @param[in] world_file The path to the world.yaml file we wish to load
-   * @param[in] models_path Base directory of relative model paths
-   * @param[in] world_plugins_path The path to the properties and world
-   * plugins file
-   */
+  /** Properties and world plugins from world_plugins_path; Main() waits for the world file. */
   SimulationManager(
     std::shared_ptr<rclcpp::Node> node, std::string world_yaml_file, std::string models_path,
     std::string world_plugins_path, double update_rate, double step_size, bool show_viz,

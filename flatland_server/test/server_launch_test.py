@@ -1,5 +1,4 @@
-# The upstream launch files set world_path but none of the parameters of the
-# world plugins file. The server must start with them and offer its services.
+# Upstream launch files set only world_path; the server must still start and serve.
 import unittest
 
 import launch

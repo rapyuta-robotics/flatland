@@ -230,9 +230,6 @@ TEST_F(UpdateTimerTest, rate_test_E)
   EXPECT_NEAR(actual_rate, expected_rate, 1);
 }
 
-/**
- * CheckUpdate(step, time) needs no Timekeeper and keeps the set rate
- */
 TEST(UpdateTimerOverloadTest, keeps_rate_without_timekeeper)
 {
   UpdateTimer timer;
@@ -241,7 +238,6 @@ TEST(UpdateTimerOverloadTest, keeps_rate_without_timekeeper)
   int updates = 0;
   rclcpp::Time last_true(0, 0, RCL_ROS_TIME);
 
-  // 2 s of simulation in 10 ms steps
   for (int64_t i = 0; i < 200; i++) {
     rclcpp::Time t(i * 10000000LL, RCL_ROS_TIME);
     if (timer.CheckUpdate(step, t)) {

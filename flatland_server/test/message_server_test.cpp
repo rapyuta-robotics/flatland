@@ -64,7 +64,6 @@ TEST(MessageServerTest, publishers_of_same_topic_share_subscribers)
   EXPECT_EQ(sum, 11);
 }
 
-// A callback may publish on another topic (plugins answer requests this way).
 TEST(MessageServerTest, callback_can_publish_on_other_topic)
 {
   MessageServer server;
@@ -79,8 +78,7 @@ TEST(MessageServerTest, callback_can_publish_on_other_topic)
   EXPECT_EQ(reply, 42);
 }
 
-// The subscription ends with its handle, so a plugin that is deleted (with
-// its Subscriber members) is not called again.
+// A deleted plugin's subscriptions must not be called.
 TEST(MessageServerTest, destroyed_subscriber_is_not_called)
 {
   MessageServer server;
@@ -114,8 +112,7 @@ TEST(MessageServerTest, copies_of_a_subscriber_share_the_subscription)
   EXPECT_EQ(count, 1);
 }
 
-// A callback may subscribe on the topic it is called for; the new subscriber
-// gets the next message, not the current one.
+// A subscriber added inside a callback gets the next message only.
 TEST(MessageServerTest, callback_can_subscribe_to_same_topic)
 {
   MessageServer server;
@@ -136,7 +133,7 @@ TEST(MessageServerTest, callback_can_subscribe_to_same_topic)
   EXPECT_EQ(added_calls, 1);
 }
 
-// subscribe() compacts the list while publish() runs: publish() must use a copy
+// subscribe() compacts the live list, so publish() must iterate a copy.
 TEST(MessageServerTest, callback_drops_and_adds_subscribers)
 {
   MessageServer server;

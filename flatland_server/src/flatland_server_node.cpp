@@ -95,8 +95,7 @@ public:
       rclcpp::shutdown();
       return;
     }
-    // Optional. With world_plugins_path, the properties and world plugins come
-    // from that file and the world file may appear after startup.
+    // Optional: properties and world plugins from this file; the world file may appear later.
     get_parameter("models_path", models_path_);
     get_parameter("world_plugins_path", world_plugins_path_);
     if (world_plugins_path_.empty() && !models_path_.empty()) {

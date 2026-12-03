@@ -72,9 +72,6 @@ public:
    */
   WorldPlugin() = default;
 
-  /*
-   * @brief Get the world the plugin is attached to
-   */
   World * GetWorld() const;
 
   /*

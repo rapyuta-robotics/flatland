@@ -41,7 +41,6 @@ protected:
     fs::remove_all(tmp_dir);
   }
 
-  // Runs Main() in a thread; main_error is set if Main() throws
   void StartCatching()
   {
     sim_thread = std::thread([this]() {
@@ -68,7 +67,6 @@ protected:
     sim_thread = std::thread([this]() { sim_man->Main(); });
   }
 
-  // First /clock stamp, in seconds
   double FirstClockStamp()
   {
     double stamp = -1;
@@ -114,13 +112,11 @@ TEST_F(SimulationManagerTest, clock_starts_at_wall_time_when_set)
   const double before = system_clock.now().seconds();
   double stamp = FirstClockStamp();
   ASSERT_GE(stamp, 0) << "no /clock message";
-  // the simulation runs at real time here (1000 Hz, 1 ms steps)
   EXPECT_GE(stamp, before);
   EXPECT_LE(stamp, system_clock.now().seconds() + 1.0);
 }
 
-// Ctrl-C while the server waits for the world file: Main() must return
-// without making the services on a context that is shut down.
+// Shutdown while waiting for the world file: Main() must return.
 TEST_F(SimulationManagerTest, shutdown_while_waiting_for_world_file_returns)
 {
   // its own context, so that the other tests keep the default one
@@ -142,7 +138,6 @@ TEST_F(SimulationManagerTest, shutdown_while_waiting_for_world_file_returns)
     0);
   StartCatching();
 
-  // the clock runs while the server waits
   auto deadline = std::chrono::steady_clock::now() + 10s;
   while (clock_count < 3 && std::chrono::steady_clock::now() < deadline) {
     watch_executor.spin_once(10ms);

@@ -89,10 +89,6 @@ public:
     std::shared_ptr<rclcpp::Node> node, b2World * physics_world, CollisionFilterRegistry * cfr,
     const std::string & ns, const std::string & name);
 
-  /**
-   * @brief Constructor for a model that belongs to a world
-   * @param[in] world World that owns the model
-   */
   Model(
     std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
     CollisionFilterRegistry * cfr, const std::string & ns, const std::string & name);
@@ -134,15 +130,9 @@ public:
    */
   Joint * GetJoint(const std::string & name);
 
-  /**
-   * @return The world that owns the model. Only valid for a model made with a
-   * world (all models loaded by World are).
-   */
+  /** Only for a model made with a world (all models World loads). */
   World & GetWorld() const;
 
-  /**
-   * @return The message server of the world that owns the model
-   */
   MessageServer & GetMessageServer() const;
 
   /**
@@ -223,18 +213,13 @@ public:
     std::shared_ptr<rclcpp::Node> node, b2World * physics_world, CollisionFilterRegistry * cfr,
     const std::string & model_yaml_path, const std::string & ns, const std::string & name);
 
-  /**
-   * @brief Create a model that belongs to a world, throws exceptions upon
-   * failure
-   * @param[in] world World that owns the model
-   */
   static Model * MakeModel(
     std::shared_ptr<rclcpp::Node> node, World * world, b2World * physics_world,
     CollisionFilterRegistry * cfr, const std::string & model_yaml_path, const std::string & ns,
     const std::string & name);
 
 private:
-  World * world_ = nullptr;  ///< world that owns the model, may be null
+  World * world_ = nullptr;
 };
 }  // namespace flatland_server
 #endif  // FLATLAND_SERVER_MODEL_H

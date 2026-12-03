@@ -17,8 +17,6 @@ namespace fs = boost::filesystem;
 using namespace flatland_server;
 using namespace std::chrono_literals;
 
-// Worlds whose properties and world plugins are in a file of their own, and
-// whose world file (layers and models) is loaded later.
 class WorldPluginsFileTest : public ::testing::Test
 {
 protected:
@@ -97,7 +95,6 @@ TEST_F(WorldPluginsFileTest, make_world_reads_properties_and_defers_entities)
 
   EXPECT_EQ(w->layers_.size(), 2UL);
   ASSERT_EQ(w->models_.size(), 2UL);
-  // relative model paths resolve against models_path, not the world file
   EXPECT_EQ(w->models_[0]->GetName(), "turtlebot1");
   EXPECT_EQ(w->models_[1]->GetName(), "chair1");
   EXPECT_NEAR(w->models_[1]->bodies_[0]->physics_body_->GetPosition().x, 1.2, 1e-5);
@@ -115,7 +112,6 @@ TEST_F(WorldPluginsFileTest, load_entities_throws_while_world_file_is_missing)
   }
   EXPECT_TRUE(w->layers_.empty());
 
-  // the same world loads once the file is there
   WriteWorldFile();
   w->LoadWorldEntities();
   EXPECT_EQ(w->layers_.size(), 2UL);
@@ -162,7 +158,6 @@ TEST_F(WorldPluginsFileTest, node_parameters_override_solver_iterations)
   EXPECT_EQ(w->physics_position_iterations_, 2);
 }
 
-// flatland_server_node declares the parameters with 0, which means "use the file"
 TEST_F(WorldPluginsFileTest, zero_solver_iterations_parameters_keep_file_values)
 {
   rclcpp::NodeOptions options;
@@ -189,8 +184,6 @@ TEST_F(WorldPluginsFileTest, missing_properties_in_plugins_file_is_an_error)
   EXPECT_THROW(MakeWorld(), YAMLException);
 }
 
-// The simulation waits for the world file: the clock runs, but the services
-// are not offered until the layers and models are loaded.
 TEST_F(WorldPluginsFileTest, simulation_waits_for_world_file)
 {
   node = rclcpp::Node::make_shared("test_world_plugins_file");

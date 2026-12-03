@@ -63,7 +63,7 @@ public:
   rclcpp::Node::SharedPtr node_;   /// ROS node parent
   rclcpp::Time time_;              ///< simulation time
   double max_step_size_;           ///< maximum step size
-  double max_step_size_user_;      ///< step size given to SetMaxStepSize()
+  double max_step_size_user_;
   const std::string clock_topic_;  ///< the name of the clock topic
 
   /**
@@ -102,15 +102,9 @@ public:
    */
   double GetMaxStepSize() const;
 
-  /**
-   * @brief Use a temporary step size until FastTime() is called
-   * @param[in] step_size The step size
-   */
+  /** Temporary step size until FastTime() is called. */
   void SlowTime(double step_size);
 
-  /**
-   * @brief Go back to the step size given to SetMaxStepSize()
-   */
   void FastTime();
 };
 }  // namespace flatland_server

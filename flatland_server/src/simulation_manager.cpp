@@ -106,7 +106,6 @@ bool SimulationManager::Main()
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Initializing...");
   run_simulator_ = true;
 
-  // With a world plugins file, the layers and models are loaded below
   const bool deferred_world = !world_plugins_path_.empty();
   const auto context = node_->get_node_base_interface()->get_context();
   auto running = [this, &context]() { return rclcpp::ok(context) && run_simulator_; };
@@ -169,7 +168,6 @@ bool SimulationManager::Main()
         rclcpp::get_logger("SimMan"), wall_clock, 5000, "Waiting for world yaml file %s",
         world_yaml_file_.c_str());
 
-      // the clock runs while the simulation waits
       timekeeper.StepTime();
       rate_->sleep();
     }
@@ -183,7 +181,7 @@ bool SimulationManager::Main()
 
   if (show_viz_) world_->DebugVisualize();
 
-  // The services start only when the world has its layers and models
+  // Services need the loaded layers and models.
   ServiceManager service_manager(this, world_);
 
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop started");

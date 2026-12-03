@@ -46,7 +46,7 @@ TEST_F(DynamicFastSimTest, step_size_follows_number_of_slow_agents)
   w->SlowSimTime("amr3");
   EXPECT_DOUBLE_EQ(w->step_size_, 0.02);
 
-  w->SlowSimTime("amr4");  // above the threshold
+  w->SlowSimTime("amr4");
   EXPECT_DOUBLE_EQ(w->step_size_, 0.01);
 
   for (const char * agent : {"amr1", "amr2", "amr3", "amr4"}) {
