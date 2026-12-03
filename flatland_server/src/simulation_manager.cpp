@@ -107,6 +107,8 @@ void SimulationManager::Main()
 
   // With a world plugins file, the layers and models are loaded below
   const bool deferred_world = !world_plugins_path_.empty();
+  const auto context = node_->get_node_base_interface()->get_context();
+  auto running = [this, &context]() { return rclcpp::ok(context) && run_simulator_; };
 
   try {
     if (deferred_world) {
@@ -135,7 +137,7 @@ void SimulationManager::Main()
 
   if (deferred_world) {
     RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Waiting for map");
-    while (rclcpp::ok() && run_simulator_) {
+    while (running()) {
       try {
         world_->LoadWorldEntities();
         break;
@@ -152,6 +154,12 @@ void SimulationManager::Main()
       timekeeper.StepTime();
       rate_->sleep();
     }
+    if (!running()) {
+      RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Shut down before the world file was loaded");
+      delete world_;
+      world_ = nullptr;
+      return;
+    }
   }
 
   if (show_viz_) world_->DebugVisualize();
@@ -161,7 +169,7 @@ void SimulationManager::Main()
 
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop started");
 
-  while (rclcpp::ok() && run_simulator_) {
+  while (running()) {
     // for updating visualization at a given rate
     // see flatland_plugins/update_timer.cpp for this formula
     double start_time = wall_clock.now().seconds();

@@ -1,8 +1,10 @@
 #include <flatland_server/simulation_manager.h>
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <boost/filesystem.hpp>
 #include <chrono>
+#include <fstream>
 #include <memory>
 #include <rclcpp/rclcpp.hpp>
 #include <rosgraph_msgs/msg/clock.hpp>
@@ -19,6 +21,11 @@ protected:
   void SetUp() override
   {
     data_dir = fs::path(__FILE__).parent_path() / "load_world_tests/simple_test_A";
+    tmp_dir = fs::temp_directory_path() / fs::unique_path("flatland_simman_%%%%%%%%");
+    fs::create_directories(tmp_dir);
+    plugins_yaml = tmp_dir / "world_plugins.yaml";
+    world_yaml = tmp_dir / "map.world.yaml";
+    std::ofstream(plugins_yaml.string()) << "properties: {}\n";
     node = rclcpp::Node::make_shared("test_simulation_manager");
     client_node = rclcpp::Node::make_shared("test_simulation_manager_client");
     executor.add_node(client_node);
@@ -30,6 +37,29 @@ protected:
       sim_man->Shutdown();
       sim_thread.join();
     }
+    fs::remove_all(tmp_dir);
+  }
+
+  // Runs Main() in a thread; main_error is set if Main() throws
+  void StartCatching()
+  {
+    sim_thread = std::thread([this]() {
+      try {
+        sim_man->Main();
+      } catch (const std::exception & e) {
+        main_error = e.what();
+      }
+      main_returned = true;
+    });
+  }
+
+  bool WaitForMainToReturn(std::chrono::seconds timeout)
+  {
+    auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!main_returned && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(10ms);
+    }
+    return main_returned;
   }
 
   void Start()
@@ -53,7 +83,9 @@ protected:
     return stamp;
   }
 
-  fs::path data_dir;
+  fs::path data_dir, tmp_dir, plugins_yaml, world_yaml;
+  std::atomic<bool> main_returned{false};
+  std::string main_error;
   rclcpp::Node::SharedPtr node, client_node;
   rclcpp::executors::SingleThreadedExecutor executor;
   std::unique_ptr<SimulationManager> sim_man;
@@ -83,6 +115,43 @@ TEST_F(SimulationManagerTest, clock_starts_at_wall_time_when_set)
   // the simulation runs at real time here (1000 Hz, 1 ms steps)
   EXPECT_GE(stamp, before);
   EXPECT_LE(stamp, system_clock.now().seconds() + 1.0);
+}
+
+// Ctrl-C while the server waits for the world file: Main() must return
+// without making the services on a context that is shut down.
+TEST_F(SimulationManagerTest, shutdown_while_waiting_for_world_file_returns)
+{
+  // its own context, so that the other tests keep the default one
+  auto context = std::make_shared<rclcpp::Context>();
+  context->init(0, nullptr);
+  auto waiting_node =
+    rclcpp::Node::make_shared("waiting_server", rclcpp::NodeOptions().context(context));
+  auto watcher = rclcpp::Node::make_shared("watcher", rclcpp::NodeOptions().context(context));
+  int clock_count = 0;
+  auto sub = watcher->create_subscription<rosgraph_msgs::msg::Clock>(
+    "/clock", 10, [&clock_count](const rosgraph_msgs::msg::Clock &) { clock_count++; });
+  rclcpp::ExecutorOptions executor_options;
+  executor_options.context = context;
+  rclcpp::executors::SingleThreadedExecutor watch_executor(executor_options);
+  watch_executor.add_node(watcher);
+
+  sim_man = std::make_unique<SimulationManager>(
+    waiting_node, world_yaml.string(), data_dir.string(), plugins_yaml.string(), 100, 0.01, false,
+    0);
+  StartCatching();
+
+  // the clock runs while the server waits
+  auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (clock_count < 3 && std::chrono::steady_clock::now() < deadline) {
+    watch_executor.spin_once(10ms);
+  }
+  ASSERT_GE(clock_count, 3);
+
+  context->shutdown("test");
+
+  EXPECT_TRUE(WaitForMainToReturn(10s));
+  EXPECT_EQ(main_error, "");
+  EXPECT_EQ(sim_man->world_, nullptr);
 }
 
 int main(int argc, char ** argv)
