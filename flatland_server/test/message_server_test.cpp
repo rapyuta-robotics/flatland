@@ -1,6 +1,7 @@
 #include <flatland_server/message_server.h>
 #include <gtest/gtest.h>
 
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -143,4 +144,19 @@ TEST(MessageServerTest, publisher_outlives_server)
     pub = server.advertise<int>("t");
   }
   EXPECT_NO_THROW(pub.publish(1));
+}
+
+TEST(MessageServerTest, topic_with_other_type_is_an_error)
+{
+  MessageServer server;
+  auto pub = server.advertise<int>("t");
+  EXPECT_THROW(server.advertise<TestMessage>("t"), std::invalid_argument);
+  EXPECT_THROW(
+    auto sub = server.subscribe<double>("t", [](const double &) {}), std::invalid_argument);
+}
+
+TEST(MessageServerTest, default_publisher_throws_on_publish)
+{
+  flatland_server::Publisher<int> pub;
+  EXPECT_THROW(pub.publish(1), std::logic_error);
 }

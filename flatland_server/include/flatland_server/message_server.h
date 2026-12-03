@@ -4,7 +4,10 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <typeindex>
+#include <typeinfo>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -15,12 +18,19 @@ namespace flatland_server
 class MessageServer;
 class MessageTopicBase
 {
+public:
+  explicit MessageTopicBase(std::type_index type) : type_(type) {}
+  virtual ~MessageTopicBase() = default;
+
+  const std::type_index type_;  ///< message type of the topic
 };
 
 template <class T>
 class MessageTopic : public MessageTopicBase
 {
 public:
+  MessageTopic() : MessageTopicBase(typeid(T)) {}
+
   using Callback = std::function<void(const T &)>;
   std::vector<std::weak_ptr<const Callback>> subscribers_;
 };
@@ -86,6 +96,8 @@ std::shared_ptr<MessageTopic<T>> MessageServer::get_message_topic(const std::str
   auto msg_topic = topics_.find(name);
   if (msg_topic == topics_.end()) {
     msg_topic = topics_.emplace(name, std::make_shared<MessageTopic<T>>()).first;
+  } else if (msg_topic->second->type_ != std::type_index(typeid(T))) {
+    throw std::invalid_argument("MessageServer: topic \"" + name + "\" has another message type");
   }
   return std::static_pointer_cast<MessageTopic<T>>(msg_topic->second);
 }
@@ -116,6 +128,9 @@ Publisher<T> MessageServer::advertise(const std::string & name)
 template <class T>
 void Publisher<T>::publish(const T & t)
 {
+  if (!topic_) {
+    throw std::logic_error("MessageServer: publish() on a Publisher that advertise() did not make");
+  }
   // a copy: a callback may subscribe, or drop a subscriber, on this topic
   const auto subscribers = topic_->subscribers_;
   for (const auto & subscriber : subscribers) {
