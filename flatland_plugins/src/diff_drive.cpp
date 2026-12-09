@@ -197,7 +197,8 @@ void DiffDrive::BeforePhysicsStep(const Timekeeper & timekeeper)
 
   if (publish) {
     // get the state of the body and publish the data
-    b2Vec2 linear_vel_local = b2body->GetLinearVelocityFromLocalPoint(b2Vec2(0, 0));
+    b2Vec2 linear_vel_local =
+      b2body->GetLocalVector(b2body->GetLinearVelocityFromLocalPoint(b2Vec2(0, 0)));
     float angular_vel = b2body->GetAngularVelocity();
 
     ground_truth_msg_.header.stamp = timekeeper.GetSimTime();
@@ -236,17 +237,10 @@ void DiffDrive::BeforePhysicsStep(const Timekeeper & timekeeper)
     }
 
     if (enable_twist_pub_) {
-      // Transform global frame velocity into local frame to simulate encoder
-      // readings
       geometry_msgs::msg::TwistStamped twist_pub_msg;
       twist_pub_msg.header.stamp = timekeeper.GetSimTime();
       twist_pub_msg.header.frame_id = odom_msg_.child_frame_id;
-
-      // Forward velocity in twist.linear.x
-      twist_pub_msg.twist.linear.x =
-        cos(angle) * linear_vel_local.x + sin(angle) * linear_vel_local.y + SampleNoise(3);
-
-      // Angular velocity in twist.angular.z
+      twist_pub_msg.twist.linear.x = linear_vel_local.x + SampleNoise(3);
       twist_pub_msg.twist.angular.z = angular_vel + SampleNoise(5);
       twist_pub_->publish(twist_pub_msg);
     }
