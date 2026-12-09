@@ -56,13 +56,22 @@ find_package(Boost REQUIRED COMPONENTS filesystem)
 ## Build ##
 ###########
 
+# Separate from the plugin lib: other plugin packages link UpdateTimer, and linking the
+# plugin lib would load it outside pluginlib
+add_library(flatland_plugins_util SHARED src/update_timer.cpp)
+foreach(dep IN ITEMS rclcpp flatland_server)
+  target_link_libraries(flatland_plugins_util ${${dep}_TARGETS})
+endforeach()
+target_include_directories(flatland_plugins_util PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+
 # Declare a C++ library
 add_library(flatland_plugins_lib SHARED
   src/laser.cpp
   src/tricycle_drive.cpp
   src/diff_drive.cpp
   src/model_tf_publisher.cpp
-  src/update_timer.cpp
   src/bumper.cpp
   src/tween.cpp
   src/bool_sensor.cpp
@@ -87,6 +96,7 @@ target_include_directories(flatland_plugins_lib PUBLIC
 
 
 target_link_libraries(flatland_plugins_lib
+  flatland_plugins_util
   Eigen3::Eigen
   ${LUA_LIBRARIES}
   ${OpenCV_LIBRARIES}
@@ -104,7 +114,7 @@ ament_export_dependencies(rclcpp flatland_server flatland_msgs pluginlib geometr
 pluginlib_export_plugin_description_file(flatland_server plugin_description.xml)
 
 install(
-  TARGETS flatland_plugins_lib
+  TARGETS flatland_plugins_util flatland_plugins_lib
   EXPORT export_flatland_plugins_lib
   LIBRARY DESTINATION lib
   ARCHIVE DESTINATION lib
@@ -156,7 +166,7 @@ if(BUILD_TESTING)
   target_link_libraries(laser_test flatland_plugins_lib)
 
   ament_add_gtest(update_timer_test test/update_timer_test.cpp)
-  target_link_libraries(update_timer_test flatland_plugins_lib)
+  target_link_libraries(update_timer_test flatland_plugins_util)
 endif()
 
 ament_package()
