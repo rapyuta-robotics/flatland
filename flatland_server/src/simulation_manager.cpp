@@ -184,6 +184,10 @@ bool SimulationManager::Main()
   // Services need the loaded layers and models.
   ServiceManager service_manager(this, world_);
 
+  // A per-cycle rclcpp::spin_some() throws if SIGINT shuts down the context after running().
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node_);
+
   RCLCPP_INFO(rclcpp::get_logger("SimMan"), "Simulation loop started");
 
   while (running()) {
@@ -205,7 +209,7 @@ bool SimulationManager::Main()
       DebugVisualization::Get(node_)->Publish(timekeeper);  // publish debug visualization
     }
 
-    rclcpp::spin_some(node_);
+    executor.spin_some();
     double cycle_time = wall_clock.now().seconds() - start_time;
     rate_->sleep();
 

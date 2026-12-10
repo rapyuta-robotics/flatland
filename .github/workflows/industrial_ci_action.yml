@@ -1,15 +1,33 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [lyrical-dev]
+  pull_request:
 
 jobs:
-  industrial_ci:
-    strategy:
-      matrix:
-        env:
-          - {ROS_DISTRO: humble, ROS_REPO: main, AMENT_CPPCHECK_ALLOW_SLOW_VERSIONS: true}
-    runs-on: ubuntu-22.04
+  build_and_test:
+    runs-on: ubuntu-24.04
+    container: ros:lyrical-ros-base
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v1
-      - uses: 'ros-industrial/industrial_ci@master'
-        env: ${{matrix.env}}
+      - uses: actions/checkout@v4
+        with:
+          path: src/flatland
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro lyrical
+          rosdep install --from-paths src --ignore-src -y --rosdistro lyrical
+      - name: Build
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          colcon build --event-handlers console_direct-
+      - name: Test
+        run: |
+          # flatland_server's launch test loads plugins from flatland_plugins
+          source install/setup.bash
+          colcon test --event-handlers console_direct-
+          colcon test-result --verbose
